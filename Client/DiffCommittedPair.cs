@@ -1,0 +1,21 @@
+using System.IO;using System.Security.Cryptography;using System.Windows;
+namespace CertDesk.Client;
+internal sealed record FileReadToken(string FullPath,string Digest){internal bool Same(FileReadToken b)=>StringComparer.OrdinalIgnoreCase.Equals(FullPath,b.FullPath)&&Digest==b.Digest;internal string Label=>FullPath+"  ["+Digest[..10]+"]";}
+public sealed partial class DiffWindow{
+ FileReadToken? leftApplied,rightApplied;bool pendingPair,committing;
+ void GateOutput()=>CsvOut.IsEnabled=ExcelOut.IsEnabled=!pendingPair&&writing==null&&Rows.Items.Count>0;
+ void Labels(){files.Text=leftApplied==null?"표시 중인 결과: 없음":"표시 중인 결과 · 기준: "+leftApplied.Label+"\n표시 중인 결과 · 비교: "+rightApplied!.Label;if(pendingPair||leftApplied==null)files.Text+="\n선택한 파일 (아직 반영 안 됨) · 기준: "+(paths[0]??"미선택")+"  |  비교: "+(paths[1]??"미선택");}
+ static async Task<(FileReadToken Token,Row[] Values)> Pinned(string path,CancellationToken ct){var f=BomDifference.LocalFile(path);var ext=f.Extension.ToLowerInvariant();long max=ext switch{".csv"=>CertDesk.BomImportLimits.MaxCsvBytes,".xlsx"=>XlsxBom.MaxFileBytes,_=>throw new InvalidDataException("UTF-8 CSV 또는 XLSX를 선택하세요.")};
+ // Deny rename/write for the full digest + parser interval. The official parser may reopen read-only; no writer can interleave.
+ using var held=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.Asynchronous|FileOptions.SequentialScan);if(held.Length>max)throw new InvalidDataException("BOM 파일 크기 한도를 넘었습니다.");
+ var hash=Convert.ToHexString(await SHA256.HashDataAsync(held,ct).ConfigureAwait(false));var values=await BomDifference.FromFile(f.FullName,ct).ConfigureAwait(false);return(new(f.FullName,hash),values);}
+ void ChooseSource(int side){var file=pick(side==0?"기준 BOM 선택":"비교 BOM 선택");if(file==null)return;generation++;active?.Cancel();StopReading.IsEnabled=false;paths[side]=file;pendingPair=true;CompareButton.IsEnabled=paths.All(x=>x!=null);GateOutput();Labels();Status.Text=leftApplied==null?"파일을 선택한 뒤 차이 미리보기를 누르세요.":"이전 결과를 표시 중입니다. 새 선택은 비교에 성공한 뒤 반영합니다.";}
+ void CancelRead(){if(active==null)return;generation++;active.Cancel();StopReading.IsEnabled=false;pendingPair=true;CompareButton.IsEnabled=paths.All(x=>x!=null);GateOutput();Labels();Status.Text=leftApplied==null?"비교를 취소했습니다. 표시할 이전 결과가 없습니다.":"비교 취소 · 이전 결과와 필터를 유지합니다. 선택한 파일은 반영하지 않았습니다.";}
+ async Task CompareSelected(){var g=++generation;active?.Cancel();using var ct=new CancellationTokenSource();active=ct;var l=paths[0]!;var r=paths[1]!;pendingPair=true;GateOutput();Labels();CompareButton.IsEnabled=false;StopReading.IsEnabled=true;Status.Text=leftApplied==null?"BOM 읽는 중…":"BOM 읽는 중 · 아래 표는 이전 결과입니다.";
+ try{var a=await Pinned(l,ct.Token);var b=await Pinned(r,ct.Token);var delta=await Task.Run(()=>BomDifference.Compare(a.Values,b.Values),ct.Token);if(g!=generation)return;bool prior=leftApplied!=null;bool same=prior&&leftApplied!.Same(a.Token)&&rightApplied!.Same(b.Token);bool reset=prior&&!same;var selected=(Rows.SelectedItem as Change)?.Num;
+ committing=true;try{if(reset){FindBox.Clear();KindPick.SelectedIndex=0;HideSame.IsChecked=true;/* sort preference remains */}leftApplied=a.Token;rightApplied=b.Token;Items=delta;pendingPair=false;}finally{committing=false;}
+ Draw();if(same&&selected!=null)Rows.SelectedItem=Rows.Items.Cast<Change>().FirstOrDefault(x=>x.Num==selected);Labels();int N(Difference k)=>delta.Count(x=>x.Kind==k);
+ var lead=reset?"파일 교체 확인: 이전 검색·상태 필터를 해제했습니다(기본: 동일 숨김). ":same?"같은 파일: 결과와 검색·상태 필터를 유지합니다. ":"";Status.Text=lead+$"기준 {a.Values.Length}행 / 비교 {b.Values.Length}행 · 추가 {N(Difference.Added)}, 제외 {N(Difference.Removed)}, 변경 {N(Difference.Changed)}, 직접 대조 {N(Difference.Ambiguous)}, 동일 {N(Difference.Unchanged)}.";
+ }catch(OperationCanceledException){}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException or Microsoft.VisualBasic.FileIO.MalformedLineException or InvalidDataException){if(g==generation){pendingPair=true;Labels();GateOutput();Status.Text="선택 파일을 반영하지 못했습니다. "+(leftApplied==null?"이전 결과 없음.":"이전 결과·필터 유지. ")+ex.Message;}}
+ finally{if(ReferenceEquals(active,ct))active=null;if(g==generation){CompareButton.IsEnabled=true;StopReading.IsEnabled=false;GateOutput();}}}
+}

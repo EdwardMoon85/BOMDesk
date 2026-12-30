@@ -1,0 +1,88 @@
+using CertDesk;using System.Globalization;using System.Text.RegularExpressions;
+// Pure SQLite domain. Both the in-process Windows client and the optional HTTP service compile this same source.
+internal static class BomWorkspaceCore{
+ internal sealed record Fields(string Number,string Name,string Vendor,string Model,string Kind,string Revision,string Drawing,string Quantity,string Unit);
+ internal sealed record Row(string Id,string Number,string Name,string Vendor,string Model,string Kind,string Revision,string Drawing,string Quantity,string Unit,string QuantityIssue,long Version);
+ internal sealed record Hist(string Id,string Name,int Revision,string Parent,string Reason,string At);
+ internal sealed record Snapshot(string Id,string Name,string Family,int Revision,long Stamp,bool Archived,Hist[] History,Row[] Rows){public bool CanEdit{get;init;}=true;}
+ internal sealed record DraftRow(string? Id,long ExpectedVersion,Fields? Fields);
+ internal sealed record Commit(long ExpectedStamp,string? Reason,DraftRow[]? Rows);
+ internal sealed record One(string? TargetId,long ExpectedVersion,long ExpectedStamp,Fields? Fields,string? Reason);
+ internal sealed record Catalog(string Number,string Name,string Vendor,string Model,string Kind,string Revision,string Drawing);
+ internal sealed record RevisionCreated(string Id,string Name,int Revision);
+ internal sealed record ProjectEntry(string Id,string Name,int Revision,int RowCount);
+ internal sealed record AccessEntry(bool CanEdit,bool Archived);
+ internal static void Init(Db db){db.Exec("CREATE TABLE IF NOT EXISTS bom_revision_links(project_id TEXT PRIMARY KEY REFERENCES projects(id),family_id TEXT NOT NULL REFERENCES projects(id),parent_id TEXT NOT NULL UNIQUE REFERENCES projects(id),rev INTEGER NOT NULL,reason TEXT NOT NULL,at TEXT NOT NULL, UNIQUE(family_id,rev))");db.Exec("CREATE TABLE IF NOT EXISTS bom_source_drawing(part_id TEXT PRIMARY KEY REFERENCES parts(id),drawing TEXT NOT NULL)");db.Exec("INSERT OR IGNORE INTO bom_source_drawing(part_id,drawing) SELECT id,drawing FROM parts");}
+ static string Time()=>DateTime.UtcNow.ToString("O");
+ const string Columns="p.id,p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing),COALESCE(q.quantity,''),COALESCE(q.unit,''),COALESCE(q.issue,''),p.version";
+ static Row Read(Db.Statement r)=>new(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6),r.Text(7),r.Text(8),r.Text(9),r.Text(10),r.Integer(11));
+ static Fields AsFields(Row r)=>new(r.Number,r.Name,r.Vendor,r.Model,r.Kind,r.Revision,r.Drawing,r.Quantity,r.Unit);
+ static Snapshot? Load(Db db,string id){
+  var row=db.Query("SELECT p.name,COALESCE(b.family_id,p.id),COALESCE(b.rev,1) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=?",r=>(r.Text(0),r.Text(1),(int)r.Integer(2)),id);if(row.Count==0)return null;
+  var (name,family,rev)=row[0];var hist=db.Query("SELECT p.id,p.name,COALESCE(b.rev,1),COALESCE(b.parent_id,''),COALESCE(b.reason,''),COALESCE(b.at,p.created) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? OR b.family_id=? ORDER BY COALESCE(b.rev,1)",r=>new Hist(r.Text(0),r.Text(1),(int)r.Integer(2),r.Text(3),r.Text(4),r.Text(5)),family,family);
+  long stamp=db.Query("SELECT COALESCE(MAX(id),0) FROM history WHERE project_id=?",r=>r.Integer(0),id).Single();
+  var rows=db.Query("SELECT "+Columns+" FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id WHERE p.project_id=? ORDER BY p.rowid",Read,id);
+  return new(id,name,family,rev,stamp,hist.Count>rev,hist.ToArray(),rows.ToArray());
+ }
+ static bool ValidText(string? v,int len)=>v!=null&&v.Length<=len&&!v.Any(char.IsControl);
+ static Fields Normalize(Fields f){
+  var a=new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit};
+  if(a.Any(v=>!ValidText(v,BomImportLimits.MaxCellChars)))throw new ArgumentException("각 값은 1,000자 이하의 텍스트여야 합니다.");
+  a=a.Select(x=>x.Trim()).ToArray();if(a[0]==""||a[1]==""||a[4] is not("구매품" or "제작품"))throw new ArgumentException("품번·품명 및 구분(구매품/제작품)을 확인하세요.");
+  if(a[8].Length>32)throw new ArgumentException("단위는 32자 이하여야 합니다.");
+  if(a[7]!=""){if(a[8]==""||!Regex.IsMatch(a[7],@"\A[0-9]{1,18}(?:\.[0-9]{1,6})?\z")||!decimal.TryParse(a[7],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var v))throw new ArgumentException("수량은 0 이상의 수(소수 6자리 이하)이며 단위도 필요합니다.");a[7]=v.ToString("0.######",CultureInfo.InvariantCulture);}
+  return new(a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8]);
+ }
+ static StoreResult<RevisionCreated> Fail(int code,string msg)=>new(code,null,msg);
+ internal static StoreResult<RevisionCreated> Save(string file,Func<Db,StorageActor?> resolve,string id,Func<Snapshot,Commit?> make){
+  using var db=new Db(file,false,false);StoreResult<RevisionCreated> result=new(404,null);try{db.Transaction(()=>{
+   var u=resolve(db);if(u==null){result=new(401,null);return;}
+   if(u.Account!=null){var family=StorageAccess.Family(db,id);if(family==null||StorageAccess.Role(db,u.Account,family)!="editor"){result=new(403,null);return;}}
+   var s=Load(db,id);if(s==null)return;var q=make(s);if(q==null){result=Fail(409,"선택한 품목 개정이 달라졌습니다. 새로 읽어 주세요.");return;}
+   if(s.Archived||s.Stamp!=q.ExpectedStamp){result=Fail(409,"다른 사용자가 먼저 저장했습니다. 현재 초안은 남겨 두었습니다. 최신 BOM을 확인하세요.");return;}
+   if(!ValidText(q.Reason,160)||String.IsNullOrWhiteSpace(q.Reason)||q.Rows==null||q.Rows.Length<1||q.Rows.Length>BomImportLimits.MaxRows){result=Fail(400,"변경 사유(1~160자)와 1~10,000행 BOM을 확인하세요.");return;}
+   var origin=s.Rows.ToDictionary(x=>x.Id,StringComparer.Ordinal);var used=new HashSet<string>(StringComparer.Ordinal);var all=new List<(Row? Source,Fields F)>(q.Rows.Length);long canonical=BomImportLimits.CanonicalHeaderBudget;
+   foreach(var item in q.Rows){if(item?.Fields==null){result=Fail(400,"빈 행을 정리하세요.");return;}Row? src=null;
+    if(!string.IsNullOrEmpty(item.Id)){if(!used.Add(item.Id)||!origin.TryGetValue(item.Id,out src)||src.Version!=item.ExpectedVersion){result=Fail(409,"행을 다시 확인하세요. 다른 BOM의 행이나 오래된 값은 저장하지 않습니다.");return;}}
+    else if(item.ExpectedVersion!=0){result=Fail(400,"신규 행의 버전이 잘못됐습니다.");return;}
+    // Preserve pre-existing unavailable/multiline inputs exactly when a row is untouched; edited cells are validated.
+    var f=src!=null&&AsFields(src)==item.Fields?item.Fields:Normalize(item.Fields);canonical+=BomImportLimits.CanonicalRowChars(new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit});if(!BomImportLimits.Fits(canonical)){result=Fail(400,"BOM 텍스트 용량 한도를 초과하여 개정을 저장하지 않았습니다.");return;}all.Add((src,f));
+   }
+   if(all.Count==s.Rows.Length&&all.Select((x,i)=>x.Source?.Id==s.Rows[i].Id&&x.F==AsFields(s.Rows[i])).All(v=>v)){result=Fail(400,"저장할 변경이 없습니다.");return;}
+   string newid=Guid.NewGuid().ToString("N"),now=Time();int next=s.Revision+1;
+   string baseName=s.History[0].Name;string name=baseName+" · 개정 "+next;db.Exec("INSERT INTO projects(id,name,created) VALUES(?,?,?)",newid,name,now);
+   db.Exec("INSERT INTO bom_revision_links VALUES(?,?,?,?,?,?)",newid,s.Family,id,next,q.Reason!.Trim(),now);
+   int i=0;foreach(var (src,f) in all){i++;var rowid=Guid.NewGuid().ToString("N");
+    // New revision never copies evidence, evidence decisions or attachment authority. Original source project survives.
+    db.Exec("INSERT INTO parts(id,project_id,number,name,vendor,model,kind,revision,drawing) VALUES(?,?,?,?,?,?,?,?,?)",rowid,newid,f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing);
+    string issue=src!=null&&src.Quantity==f.Quantity&&src.Unit==f.Unit?src.QuantityIssue:f.Quantity==""?"quantity-cell-blank":"";
+    db.Exec("INSERT INTO bom_quantities(part_id,record_number,quantity,unit,issue) VALUES(?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''))",rowid,i,f.Quantity,f.Unit,issue);}
+   if(u.Account!=null)StorageAccess.Audit(db,u.Account,"revise:"+next,s.Family);db.Exec("INSERT INTO history(project_id,part_id,version,event,at) VALUES(?,?,?,?,?)",newid,"",1,"BOM 개정 저장",now);result=new(201,new RevisionCreated(newid,name,next));
+  });}catch(ArgumentException e){return Fail(400,e.Message);}return result;
+ }
+
+ internal static StoreResult<RevisionCreated> SaveOne(string file,Func<Db,StorageActor?> auth,string id,One r)=>Save(file,auth,id,s=>{
+  if(r.Fields==null||s.Rows.SingleOrDefault(x=>x.Id==r.TargetId) is not {} selected||selected.Version!=r.ExpectedVersion)return null;
+  return new(r.ExpectedStamp,r.Reason,s.Rows.Select(row=>new DraftRow(row.Id,row.Version,row.Id==r.TargetId?r.Fields:AsFields(row))).ToArray());
+ });
+ internal static StoreResult<Snapshot> SnapshotFor(string file,Func<Db,StorageActor?> auth,string id)=>StorageAccess.Read(file,auth,(db,u)=>{
+  bool edit=true;if(u.Account!=null){var family=StorageAccess.Family(db,id);var role=family==null?null:StorageAccess.Role(db,u.Account,family);if(role==null)return new StoreResult<Snapshot>(403,null);edit=role=="editor";}
+  var s=Load(db,id);return s==null?new(404,null):new(200,s with{CanEdit=edit});
+ });
+ internal static StoreResult<AccessEntry> AccessFor(string file,Func<Db,StorageActor?> auth,string id)=>StorageAccess.Read(file,auth,(db,u)=>{
+  var family=StorageAccess.Family(db,id);if(family==null)return new StoreResult<AccessEntry>(u.Account!=null?403:404,null);
+  var role=u.Account==null?"editor":StorageAccess.Role(db,u.Account,family);if(role==null)return new(403,null);
+  bool archived=db.Query("SELECT 1 FROM bom_revision_links WHERE parent_id=?",r=>r.Integer(0),id).Count!=0;return new(200,new AccessEntry(role=="editor",archived));
+ });
+ internal static StoreResult<ProjectEntry[]> Projects(string file,Func<Db,StorageActor?> auth)=>StorageAccess.Read(file,auth,(db,u)=>{
+  string sql="SELECT p.id,COALESCE((SELECT q.name FROM projects q WHERE q.id=b.family_id),p.name),COALESCE(b.rev,1),(SELECT COUNT(*) FROM parts x WHERE x.project_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links z WHERE z.parent_id=p.id)";
+  object[] args=[];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE(b.family_id,p.id))";args=[u.Account];}
+  return new StoreResult<ProjectEntry[]>(200,db.Query(sql+" ORDER BY p.created DESC,p.id",r=>new ProjectEntry(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3)),args).ToArray());
+ });
+ internal static StoreResult<Catalog[]> FindCatalog(string file,Func<Db,StorageActor?> auth,string? term)=>StorageAccess.Read(file,auth,(db,u)=>{
+  var q=(term??"").Trim();if(q.Length is 0 or >120)return new StoreResult<Catalog[]>(400,null,"검색할 품목을 입력하세요.");
+  string sql="SELECT DISTINCT p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links archived WHERE archived.parent_id=p.project_id) AND instr(lower(number||' '||name||' '||vendor||' '||model),lower(?))>0";
+  object[] args=[q];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE((SELECT b.family_id FROM bom_revision_links b WHERE b.project_id=p.project_id),p.project_id))";args=[q,u.Account];}
+  return new StoreResult<Catalog[]>(200,db.Query(sql+" ORDER BY number COLLATE BINARY,vendor COLLATE BINARY,model COLLATE BINARY,revision COLLATE BINARY,name LIMIT 100",r=>new Catalog(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6)),args).ToArray());
+ });
+}

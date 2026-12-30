@@ -1,0 +1,5 @@
+부품번호,품명,제조사,모델명,구분,리비전,도면
+DEMO-101,24 V 전원 공급기,Demo Electric,DX-24-A,구매품,A,
+DEMO-102,분기 차단기,Demo Switch,DBR-12-2P,구매품,A,
+DEMO-201,브래킷,,,제작품,B,DEMO-201.SLDDRW
+DEMO-202,케이블 고정판,,,제작품,A,

@@ -1,0 +1,8 @@
+using System.IO;
+internal static class PolicyScopeGuard{
+ static bool Exists(Db d,string n)=>d.Query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",r=>r.Integer(0),n).Count==1;
+ internal static void Mark(string src,string pr,string id){using var d=new Db(src);d.Transaction(()=>{d.Exec("CREATE TABLE IF NOT EXISTS qa_policy_subject(project TEXT NOT NULL,part TEXT NOT NULL,PRIMARY KEY(project,part))");if(d.Query("SELECT 1 FROM parts WHERE project_id=? AND id=?",r=>r.Integer(0),pr,id).Count!=1)throw new InvalidDataException();d.Exec("INSERT OR IGNORE INTO qa_policy_subject VALUES(?,?)",pr,id);});}
+ // Also recognizes a pre-marker detached bundle that already contains scoped selections.
+ internal static HashSet<string> Subjects(string src,string pr){using var d=new Db(src,true);var ids=new HashSet<string>(StringComparer.Ordinal);
+ foreach(var table in new[]{"qa_policy_subject","qa_policy_choice"})if(Exists(d,table))ids.UnionWith(d.Query("SELECT DISTINCT part FROM "+table+" WHERE project=?",r=>r.Text(0),pr));return ids;}
+ internal static int Count(string src,string pr,string id){using var d=new Db(src,true);if(Exists(d,"qa_policy_pin"))return (int)d.Query("SELECT COALESCE(SUM(n-1),0) FROM (SELECT count(*) n FROM qa_policy_pin WHERE project=? AND part=? GROUP BY edition,policy,type,doc)",r=>r.Integer(0),pr,id).Single()+(int)d.Query("SELECT count(*) FROM qa_policy_choice WHERE project=? AND part=?",r=>r.Integer(0),pr,id).Single();return Exists(d,"qa_policy_choice")?(int)d.Query("SELECT count(*) FROM qa_policy_choice WHERE project=? AND part=?",r=>r.Integer(0),pr,id).Single():0;}}
