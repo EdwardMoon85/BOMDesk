@@ -8,6 +8,14 @@ BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small m
 
 Extract the portable preview and run `CertDesk.Client.exe` (the compatibility filename for the BOMDesk UI). It requires the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). No server, account or SDK is required to run the preview.
 
+## 30-second workflow demo
+
+Watch the actual Windows app edit a fictional part quantity, save a new revision, and compare R1 with R2 without changing the original.
+
+[![BOMDesk animated workflow preview: edit quantity, save R2, and compare revisions](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
+
+[Watch or download the full 30-second MP4](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4) · Silent recording of the actual application using synthetic sample data; the animated preview is sped up 2×.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/bomdesk-workspace-dark.png">
   <img alt="BOMDesk Windows workspace showing a fictional two-part BOM, revision selector, search, and local database status" src="docs/images/bomdesk-workspace-light.png" width="1264">
