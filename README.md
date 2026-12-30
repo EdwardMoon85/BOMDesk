@@ -24,6 +24,10 @@ BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small m
 
 Save each revision explicitly, then compare it with an earlier one to see added, removed, or changed parts. This keeps purchasing and fabrication decisions traceable without losing the original BOM.
 
+<img alt="Actual BOMDesk revision comparison for a fictional part 000102, quantity changed from 8 to 10 between R1 and R2" src="docs/images/bomdesk-revision-comparison.png" width="1004">
+
+*Actual Windows revision comparison with synthetic data: one changed quantity and two unchanged parts.*
+
 ## Get started
 
 **Requirements:** Windows x64, .NET 10 SDK and Windows Desktop Runtime.
