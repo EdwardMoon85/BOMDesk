@@ -4,6 +4,10 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
+**[Download Windows x64 preview (ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.0-preview/BOMDesk-Windows-x64-FrameworkDependent-a5f7d27.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.0-preview)
+
+Extract the portable preview and run `CertDesk.Client.exe` (the compatibility filename for the BOMDesk UI). It requires the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). No server, account or SDK is required to run the preview.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/bomdesk-workspace-dark.png">
   <img alt="BOMDesk Windows workspace showing a fictional two-part BOM, revision selector, search, and local database status" src="docs/images/bomdesk-workspace-light.png" width="1264">
@@ -30,7 +34,7 @@ Save each revision explicitly, then compare it with an earlier one to see added,
 
 ## Get started
 
-**Requirements:** Windows x64, .NET 10 SDK and Windows Desktop Runtime.
+For the ready-to-run Windows preview, use the download above. To build from source, the requirements are Windows x64, .NET 10 SDK and Windows Desktop Runtime.
 
 From PowerShell:
 
