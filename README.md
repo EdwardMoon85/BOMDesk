@@ -4,41 +4,42 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download Windows x64 preview (ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.0-preview/BOMDesk-Windows-x64-FrameworkDependent-a5f7d27.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.0-preview)
+**[Download the currently packaged Windows x64 preview (ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.0-preview/BOMDesk-Windows-x64-FrameworkDependent-a5f7d27.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.0-preview)
+
+The existing downloadable preview uses the earlier interface. The updated source-screen examples below show the new revision workspace; a new packaged build is verified separately.
 
 Extract the portable preview and run `CertDesk.Client.exe` (the compatibility filename for the BOMDesk UI). It requires the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). No server, account or SDK is required to run the preview.
 
-## 30-second workflow demo
+## The workspace
 
-Watch the actual Windows app edit a fictional part quantity, save a new revision, and compare R1 with R2 without changing the original.
+<img alt="BOMDesk Windows dark workspace with an 18-part fictional assembly BOM, two saved revisions, four compared changes, search, and local database status" src="docs/images/bomdesk-r4-workspace-dark.png" width="1374">
 
-[![BOMDesk animated workflow preview: edit quantity, save R2, and compare revisions](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
-
-[Watch or download the full 30-second MP4](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4) · Silent recording of the actual application using synthetic sample data; the animated preview is sped up 2×.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bomdesk-workspace-dark.png">
-  <img alt="BOMDesk Windows workspace showing a fictional two-part BOM, revision selector, search, and local database status" src="docs/images/bomdesk-workspace-light.png" width="1264">
-</picture>
-
-*Actual Windows application with synthetic QA data.* [Light mode](docs/images/bomdesk-workspace-light.png) · [Dark mode](docs/images/bomdesk-workspace-dark.png)
+*Actual updated Windows application on fictional sample data.* Dark is the initial theme for new preferences; [light mode](docs/images/bomdesk-r4-workspace-light.png) remains available and valid saved preferences are honored.
 
 ## What you can do
 
 - **Manage BOMs:** create, import, search and edit equipment or project BOMs, with a reusable item catalog.
 - **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit.
-- **Compare changes:** compare saved revisions or two local files; changed rows appear first, with unchanged rows available when needed.
+- **Compare changes:** review the selected saved revision against its immediate predecessor inside the main workspace; filter the real change groups, search both revisions, and inspect exact before/after values. In local file comparisons, omitted optional fields are distinguished from explicit blank cells. Open the separate comparison report or compare two local files when needed.
 - **Exchange CSV and XLSX:** import either English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language.
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
-- **Choose your workspace:** English by default, Korean available, independent light/dark themes, and up to 10,000 rows per BOM within the documented file limits.
+- **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
 
 ## Revision comparison
 
-Save each revision explicitly, then compare it with an earlier one to see added, removed, or changed parts. This keeps purchasing and fabrication decisions traceable without losing the original BOM.
+Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
 
-<img alt="Actual BOMDesk revision comparison for a fictional part 000102, quantity changed from 8 to 10 between R1 and R2" src="docs/images/bomdesk-revision-comparison.png" width="1004">
+<img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
 
-*Actual Windows revision comparison with synthetic data: one changed quantity and two unchanged parts.*
+*Actual Windows revision review using fictional sample data: two changed, one added, one removed, and 15 unchanged part keys.* [Light mode review](docs/images/bomdesk-r4-review-light.png)
+
+## Earlier workflow demo
+
+The following 30-second recording demonstrates the previous preview's real edit, save and compare workflow. The screenshots above show the updated source UI; the video has not been represented as a recording of the new interface.
+
+[![BOMDesk animated workflow preview](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
+
+[Watch the silent 30-second MP4](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4) · Synthetic data; animated preview sped up 2×.
 
 ## Get started
 

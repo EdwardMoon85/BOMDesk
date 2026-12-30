@@ -9,7 +9,7 @@ with (out/'source.csv').open('w',encoding='utf-8-sig',newline='') as f:w=csv.wri
 exe=p/'EmbeddedUiQA/bin/Release/net10.0-windows/EmbeddedUiQA.exe'
 env=os.environ.copy()
 env['BOMDESK_REVIEW_SETTINGS']=str(out/'prefs')
-for lang,expect,theme,previous,after in [('ko','en','light','light','dark'),('en','en','dark','dark','dark'),('ko','ko','dark','dark','light'),('en','en','light','light','light'),('check','ko','light','light','light')]:
+for lang,expect,theme,previous,after in [('ko','en','light','dark','dark'),('en','en','dark','dark','dark'),('ko','ko','dark','dark','light'),('en','en','light','light','light'),('check','ko','light','light','light')]:
  cp=a.cli(exe,env,install/'Client/CertDesk.Client.dll',str(out/'local.sqlite'),out,lang,expect,theme,previous,after,*(['--quiet'] if '--quiet' in sys.argv else []),timeout=90);(out/(lang+'-'+theme+'.log')).write_bytes(cp.stdout+cp.stderr)
  if cp.returncode!=0:raise RuntimeError((lang,ascii((cp.stdout+cp.stderr)[-1300:])))
 for lang in ['ko-light','en-dark','ko-dark','en-light']:

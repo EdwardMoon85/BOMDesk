@@ -1,1 +1,150 @@
-{"Base": ["#F4F7FA", "#101821"], "Surface": ["#FFFFFF", "#192531"], "Sidebar": ["#EDF2F7", "#17212C"], "Bar": ["#1A3049", "#101923"], "BarInk": ["#FFFFFF", "#EDF4FC"], "BarMuted": ["#C5D9DD", "#ADC1D6"], "Logo": ["#6DABFF", "#76AFFF"], "LogoInk": ["#102F55", "#102640"], "Ink": ["#183044", "#E3ECF7"], "Muted": ["#516878", "#B0C0CD"], "Subtle": ["#647B86", "#96AABC"], "Line": ["#C7D6DD", "#344656"], "GridLine": ["#E1EAEE", "#283A49"], "Header": ["#E9F0F4", "#233342"], "Alt": ["#F7FAFB", "#1C2A38"], "Accent": ["#285CB7", "#81B0FF"], "AccentBorder": ["#2856A5", "#8FB9FF"], "AccentInk": ["#FFFFFF", "#0D2444"], "Link": ["#2B61AA", "#99BFFF"], "Selection": ["#DEE9FA", "#314E70"], "Hover": ["#E2ECF9", "#2B4055"], "Disabled": ["#EDF1F4", "#293541"], "DisabledInk": ["#707F8D", "#9BADBA"], "Status": ["#E8F0F1", "#1C2E34"], "Good": ["#24685D", "#8DD1BD"], "Popup": ["#FFFFFF", "#1B2B39"], "ScrollThumb": ["#81929E", "#70889D"], "DangerBg": ["#FCECED", "#3C2630"], "DangerInk": ["#8B2633", "#FFC5CC"]}
+{
+  "Base": [
+    "#F3F5F7",
+    "#111820"
+  ],
+  "Surface": [
+    "#FFFFFF",
+    "#19242F"
+  ],
+  "Sidebar": [
+    "#F8F9FB",
+    "#151E28"
+  ],
+  "Bar": [
+    "#182A3C",
+    "#0E1721"
+  ],
+  "BarInk": [
+    "#F8FAFC",
+    "#F2F6FA"
+  ],
+  "BarMuted": [
+    "#C3CFDB",
+    "#A9BBCD"
+  ],
+  "Logo": [
+    "#91B8EA",
+    "#89B5EC"
+  ],
+  "LogoInk": [
+    "#102E51",
+    "#102A45"
+  ],
+  "Ink": [
+    "#192B3C",
+    "#E8EEF4"
+  ],
+  "Muted": [
+    "#526477",
+    "#AFC0D1"
+  ],
+  "Subtle": [
+    "#647488",
+    "#9CB1C4"
+  ],
+  "Line": [
+    "#D5DEE6",
+    "#344554"
+  ],
+  "GridLine": [
+    "#E6EBEF",
+    "#2B3A48"
+  ],
+  "Header": [
+    "#F0F3F6",
+    "#22313E"
+  ],
+  "Alt": [
+    "#FAFBFC",
+    "#1C2935"
+  ],
+  "Accent": [
+    "#245C9A",
+    "#88B7F3"
+  ],
+  "AccentBorder": [
+    "#245C9A",
+    "#96BFF4"
+  ],
+  "AccentInk": [
+    "#FFFFFF",
+    "#142C48"
+  ],
+  "Link": [
+    "#205D9F",
+    "#9BC4F8"
+  ],
+  "Selection": [
+    "#E3EDF9",
+    "#314D6D"
+  ],
+  "Hover": [
+    "#EAF0F6",
+    "#293E50"
+  ],
+  "Disabled": [
+    "#EEF1F4",
+    "#283542"
+  ],
+  "DisabledInk": [
+    "#738397",
+    "#9BAABC"
+  ],
+  "Status": [
+    "#E9EEF3",
+    "#182833"
+  ],
+  "Good": [
+    "#226149",
+    "#A1D5B7"
+  ],
+  "Popup": [
+    "#FFFFFF",
+    "#1C2B38"
+  ],
+  "ScrollThumb": [
+    "#8897A6",
+    "#71899E"
+  ],
+  "DangerBg": [
+    "#FCE8E8",
+    "#472C33"
+  ],
+  "DangerInk": [
+    "#8E2931",
+    "#FFC0C8"
+  ],
+  "AddedBg": [
+    "#E2F2E8",
+    "#1F392D"
+  ],
+  "AddedInk": [
+    "#205E3D",
+    "#B7E2C4"
+  ],
+  "ChangedBg": [
+    "#FFF0D2",
+    "#4B3920"
+  ],
+  "ChangedInk": [
+    "#7D4E0A",
+    "#FFD994"
+  ],
+  "ReviewBg": [
+    "#ECE9F7",
+    "#37324E"
+  ],
+  "ReviewInk": [
+    "#564589",
+    "#D6CDF6"
+  ],
+  "SameBg": [
+    "#EEF2F5",
+    "#263543"
+  ],
+  "SameInk": [
+    "#4C6175",
+    "#BBCADB"
+  ]
+}
