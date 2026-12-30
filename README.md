@@ -1,26 +1,66 @@
 # BOMDesk
 
-**Bill of materials management for Windows** · by Edwardmoon85
+**Compare equipment BOM revisions on Windows, without a server or account.**
 
-BOMDesk is a desktop workspace for equipment and project bills of materials. Its default mode stores data directly in a local SQLite database; no HTTP listener, background service, company account or Internet connection is needed. An optional explicitly configured HTTPS mode supports shared workspaces.
+BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-## Quick start
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bomdesk-workspace-dark.png">
+  <img alt="BOMDesk Windows workspace showing a fictional two-part BOM, revision selector, search, and local database status" src="docs/images/bomdesk-workspace-light.png" width="1264">
+</picture>
 
-1. On Windows x64, install the .NET 10 SDK and Windows Desktop Runtime. Follow [build from source](docs/BUILD.md).
-2. Open the desktop application. New or invalid language preferences default to English; valid saved English or Korean preferences are retained.
-3. Create, import, search, edit and save BOM revisions. Try the fictional [English sample BOM](samples/example-bom-en.csv), or open the built-in example.
-4. Compare saved revisions and export the whole saved BOM. Old revisions stay intact; conflicting saves do not overwrite another edit.
-5. Select English/Korean and light/dark independently. Imports accept both languages regardless of display language; exports use the selected language's column headers and reversible Type codes.
+*Actual Windows application with synthetic QA data.* [Light mode](docs/images/bomdesk-workspace-light.png) · [Dark mode](docs/images/bomdesk-workspace-dark.png)
+
+## What you can do
+
+- **Manage BOMs:** create, import, search and edit equipment or project BOMs, with a reusable item catalog.
+- **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit.
+- **Compare changes:** compare saved revisions or two local files; changed rows appear first, with unchanged rows available when needed.
+- **Exchange CSV and XLSX:** import either English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language.
+- **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
+- **Choose your workspace:** English by default, Korean available, independent light/dark themes, and up to 10,000 rows per BOM within the documented file limits.
+
+## Revision comparison
+
+Save each revision explicitly, then compare it with an earlier one to see added, removed, or changed parts. This keeps purchasing and fabrication decisions traceable without losing the original BOM.
+
+## Get started
+
+**Requirements:** Windows x64, .NET 10 SDK and Windows Desktop Runtime.
+
+From PowerShell:
+
+```powershell
+git clone https://github.com/EdwardMoon85/BOMDesk.git
+cd BOMDesk
+dotnet build Client/CertDesk.Client.csproj -c Release
+.\Client\bin\Release\net10.0-windows\CertDesk.Client.exe
+```
+
+1. Open or create a BOM.
+2. Import the fictional [English sample BOM](samples/example-bom-en.csv).
+3. Edit rows in a draft, save a revision, compare revisions, and export as CSV or XLSX.
+
+The default database is local to your Windows user. Keep active database files off network shares and synchronized folders. For shared work, configure the optional HTTPS server deliberately; local databases do not automatically synchronize.
 
 ## Documentation
 
 - [English user guide](docs/README-EN.md) · [한국어 사용 안내](docs/README-KO.md)
-- [File format and examples](docs/FILE-FORMAT.md)
-- [Optional company-server mode](docs/COMPANY-EN.md) · [선택형 회사 서버](docs/COMPANY-KO.md)
-- [Build](docs/BUILD.md) · [Development architecture](docs/DEVELOPMENT-STANDALONE.md) · [Verification and tests](docs/VERIFICATION.md)
+- [Build from source](docs/BUILD.md)
+- [CSV/XLSX headers and examples](docs/FILE-FORMAT.md)
+- [Optional Windows HTTPS server](docs/COMPANY-EN.md) · [한국어 서버 안내](docs/COMPANY-KO.md)
+- [Architecture](docs/DEVELOPMENT-STANDALONE.md) · [Verification and tests](docs/VERIFICATION.md)
+
+## Roadmap
+
+Planned, not available yet: optional drawing previews for PDF and image files, and a connector to an installed eDrawings viewer for supported SOLIDWORKS drawing formats. No CAD viewer, eDrawings SDK or SOLIDWORKS integration is bundled today.
+
+## License
+
+BOMDesk is source-available under the [PolyForm Internal Use License 1.0.0](LICENSE). You may use and modify BOMDesk for your organization’s internal business operations under its terms. Redistribution or sale to others requires separate permission. This is not an open-source license; third-party components retain their own license terms. See [NOTICE](NOTICE).
 
 ## Scope
 
-The workspace supports up to 10,000 rows per BOM with guarded file, cell and text limits. Use a fixed local database location, not an active shared or synchronized disk. The source snapshot does not bundle a signed installer, previous private releases, accounts, certificates or real company data. Compatibility assembly and API identifiers remain for data and client interoperability. Some explicitly invoked historical linked-review tools retain Korean labels; normal local UI and company login are bilingual.
+This is a Windows desktop source snapshot. Ordinary local use and the optional company login are bilingual; explicitly invoked historical linked-review tools may still use Korean labels. No real company data, credentials, signed installer or corporate deployment is included or claimed.
 
-Author: **Edwardmoon85**
+**by Edwardmoon85**
