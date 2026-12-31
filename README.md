@@ -10,6 +10,14 @@ The downloadable v0.1.1 preview uses the redesigned revision workspace shown bel
 
 Extract the portable preview and run `CertDesk.Client.exe` (the compatibility filename for the BOMDesk UI). It requires the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). No server, account or SDK is required to run the preview.
 
+## Revision comparison
+
+Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
+
+<img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
+
+*Actual Windows revision review using fictional sample data: two changed, one added, one removed, and 15 unchanged part keys.* [Light mode review](docs/images/bomdesk-r4-review-light.png)
+
 ## The workspace
 
 <img alt="BOMDesk Windows dark workspace with an 18-part fictional assembly BOM, two saved revisions, four compared changes, search, and local database status" src="docs/images/bomdesk-r4-workspace-dark.png" width="1374">
@@ -24,14 +32,6 @@ Extract the portable preview and run `CertDesk.Client.exe` (the compatibility fi
 - **Exchange CSV and XLSX:** import either English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language.
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
 - **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
-
-## Revision comparison
-
-Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
-
-<img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
-
-*Actual Windows revision review using fictional sample data: two changed, one added, one removed, and 15 unchanged part keys.* [Light mode review](docs/images/bomdesk-r4-review-light.png)
 
 ## Earlier workflow demo
 
