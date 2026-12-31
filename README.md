@@ -4,9 +4,17 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download the Windows x64 preview (ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.1-preview/BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview)
+**[Download v0.1.1-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.1-preview/BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview)
 
-The downloadable v0.1.1 preview uses the redesigned revision workspace shown below. The earlier preview's workflow recording is labeled separately.
+Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
+
+## Revision comparison
+
+Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
+
+<img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
+
+*Actual Windows revision review using fictional sample data:* **2 changed · 1 added · 1 removed** (15 unchanged part keys). [Full-size capture](docs/images/bomdesk-r4-review-dark.png) · [Light mode review](docs/images/bomdesk-r4-review-light.png)
 
 ## Try it in five steps
 
@@ -26,14 +34,6 @@ Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-f84e1c2
 
 For v0.1.1-preview, the expected SHA-256 is `39942c7c0ff15e9068332cef451186429620703c580c13ec3c4467bceda12ac4`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
-## Revision comparison
-
-Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
-
-<img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
-
-*Actual Windows revision review using fictional sample data: two changed, one added, one removed, and 15 unchanged part keys.* [Light mode review](docs/images/bomdesk-r4-review-light.png)
-
 ## The workspace
 
 <img alt="BOMDesk Windows dark workspace with an 18-part fictional assembly BOM, two saved revisions, four compared changes, search, and local database status" src="docs/images/bomdesk-r4-workspace-dark.png" width="1374">
@@ -49,11 +49,11 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
 - **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
 
-## Earlier workflow demo
+## Earlier workflow demo (previous Light UI)
 
-The following 30-second recording demonstrates the previous preview's real edit, save and compare workflow. The screenshots above show the updated source UI; the video has not been represented as a recording of the new interface.
+The following 30-second recording demonstrates the previous preview's edit, save and compare workflow with a three-part fictional sample. It is not a recording of the v0.1.1-preview interface shown above.
 
-[![BOMDesk animated workflow preview](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
+[![Earlier BOMDesk workflow demo — previous Light UI, not v0.1.1-preview](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
 
 [Watch the silent 30-second MP4](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4) · Synthetic data; animated preview sped up 2×.
 
