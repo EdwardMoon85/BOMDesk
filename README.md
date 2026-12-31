@@ -8,7 +8,23 @@ BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small m
 
 The downloadable v0.1.1 preview uses the redesigned revision workspace shown below. The earlier preview's workflow recording is labeled separately.
 
-Extract the portable preview and run `CertDesk.Client.exe` (the compatibility filename for the BOMDesk UI). It requires the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). No server, account or SDK is required to run the preview.
+## Try it in five steps
+
+1. Download the ZIP above. On Windows x64, install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed: choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or the plain .NET Runtime.
+2. In File Explorer, choose **Extract all** to a local folder and run `CertDesk.Client.exe` (BOMDesk's compatibility executable name). Keep the application files together rather than running inside the ZIP.
+3. In **Tools** on the left, choose **Open sample BOM**. A fresh copy contains 18 fictional parts in R1. If the sample for your current language already exists, it opens the existing BOM; it is not reset. Switching the interface language may create a separate sample.
+4. Choose **Edit BOM**, change the **Base frame** (FR-1001) quantity from 1 to 2 in the fresh sample, choose **Save revision**, enter a **Change reason** in the prompt, and choose **OK**. This creates R2 without changing R1.
+5. Choose **Review changes** to inspect R1 → R2 in the fresh sample, including the exact quantity before and after. For an existing sample, the newly saved revision is compared with its immediate predecessor.
+
+After setup, ordinary local use needs no account, no server and no Internet connection. The runtime is not bundled. The optional shared HTTPS server is configured separately and is not included in this portable client ZIP.
+
+**Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
+
+```powershell
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip"
+```
+
+For v0.1.1-preview, the expected SHA-256 is `39942c7c0ff15e9068332cef451186429620703c580c13ec3c4467bceda12ac4`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## Revision comparison
 
@@ -41,9 +57,9 @@ The following 30-second recording demonstrates the previous preview's real edit,
 
 [Watch the silent 30-second MP4](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4) · Synthetic data; animated preview sped up 2×.
 
-## Get started
+## Build from source (optional)
 
-For the ready-to-run Windows preview, use the download above. To build from source, the requirements are Windows x64, .NET 10 SDK and Windows Desktop Runtime.
+Only developers building the application need the .NET 10 SDK. For the ready-to-run Windows preview, use the five steps above. To build from source, use Windows x64, the .NET 10 SDK and Windows Desktop Runtime.
 
 From PowerShell:
 

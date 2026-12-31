@@ -2,7 +2,18 @@
 
 신규 설정은 영어와 어두운 테마가 기본입니다. 한국어/English 및 밝은/어두운 테마를 선택하면 다음 실행에도 정상 저장된 선택을 유지합니다. 하단에 by Edwardmoon85가 표시됩니다.
 
-- Windows x64의 .NET 10 Windows Desktop Runtime이 필요합니다. BUILD.md에 따라 소스에서 실행하세요.
+## v0.1.1 포터블 미리보기 실행하기
+
+1. [Windows x64 ZIP 다운로드](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.1-preview/BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip) 후 필요하면 [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)을 설치합니다. SDK가 아닌 **Run apps → .NET Desktop Runtime → Windows x64 installer**를 선택합니다.
+2. 파일 탐색기에서 **모두 압축 풀기**로 로컬 폴더에 풀고 `CertDesk.Client.exe`를 실행합니다. BOMDesk의 호환 실행 파일 이름이며, 앱 파일은 한 폴더에 함께 둡니다.
+3. 왼쪽 도구 메뉴에서 **Open sample BOM(예시 BOM 열기)**을 선택합니다. 처음에는 가상 부품 18개가 R1로 등록됩니다. 현재 표시 언어의 예시가 이미 있으면 기존 BOM을 열고 초기화하지 않습니다. 표시 언어를 바꾸면 별도의 예시가 만들어질 수 있습니다.
+4. **Edit BOM(BOM 편집)**에서 새 예시의 베이스 프레임(FR-1001) 수량을 1에서 2로 변경합니다. **Save revision(개정 저장)**을 누른 뒤 나타나는 **Change reason(변경 사유)** 창에 사유를 입력하고 **OK(확인)**을 누릅니다.
+5. **Review changes(개정 변경 검토)**에서 새 예시의 R1 → R2 변경 전후 값을 확인합니다. R1은 유지됩니다. 기존 예시라면 방금 저장한 개정과 그 이전 개정이 비교됩니다.
+
+일반 로컬 사용은 초기 설정 이후 계정·서버·인터넷이 필요 없습니다. 런타임이나 별도 공동 작업 서버는 ZIP에 포함되지 않습니다. 서명되지 않은 포터블 미리보기로, 별도 설치 프로그램이 아닙니다. Windows와 회사의 보안 정책을 따르고 경고나 보호 기능을 우회하지 마세요. [릴리스 안내](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview)에 게시된 ZIP의 SHA-256과 비교해 파일 무결성을 확인할 수 있습니다. 체크섬은 전자서명이나 게시자 신원 확인을 대신하지 않습니다. 개발자가 소스에서 빌드하려면 [BUILD.md](BUILD.md)를 참고하세요.
+
+## 로컬 작업 공간
+
 - 일반 로컬 사용은 SQLite에 직접 저장하며 로그인·서버·인터넷이 필요 없습니다. 일반 사용자 DB는 LocalApplicationData/BOMDesk/data 아래에 있으며 설치 관리자는 별도 명시적 로컬 경로를 사용할 수 있습니다. 작업 중인 DB를 공유·동기화 폴더에 두지 마세요.
 - [영문 가상 예제](../samples/example-bom-en.csv) 또는 내장 예제로 시작합니다. 프로젝트를 선택하고 검색·추가·삭제·재사용 및 수정은 초안에서 합니다. 저장 이유를 입력하여 새 개정으로 저장하거나 취소합니다. 동시 저장 충돌 시 다른 개정을 덮어쓰지 않으며 이전 개정도 유지됩니다.
 - 개정 변경 검토는 선택한 저장 개정과 바로 이전 개정을 메인 화면에서 비교합니다. 변경·추가·삭제·직접 확인·동일 필터로 찾고 품목을 선택해 이전 값과 현재 값을 확인하세요. 비교 창과 로컬 파일 비교도 유지됩니다. 로컬 파일 비교에서 선택 열이 없는 경우 미제공, 열은 있지만 셀이 비어 있는 경우 빈 값으로 구분합니다. BOM 내보내기는 필터와 관계없이 저장한 전체 BOM을 내보내며 헤더와 구분은 UI 언어에 맞고 다른 데이터는 번역되지 않습니다. FILE-FORMAT.md를 참고하세요.
