@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.3-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.3-preview/BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview)
+**[Download v0.1.4-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.4-preview/BOMDesk-Windows-x64-FrameworkDependent-d030093-v0.1.4-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.3: reject incompatible existing drawing-link tables before migration changes. v0.1.2 introduced local drawing links, fitted PDF/image previews, draft-save conflict protection and clearer import outcomes. [Previous preview (v0.1.2)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview).
+New in v0.1.4: faster catalog search over long BOM histories, clearer invalid-file handling, corrected Local Notes review status, and safer validation of existing revision/source-drawing tables. [Previous preview (v0.1.3)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview).
 
 ## See it in action (45 seconds)
 
@@ -38,15 +38,15 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 After setup, ordinary local use needs no account, no server and no Internet connection. The runtime is not bundled. The optional shared HTTPS server is configured separately and is not included in this portable client ZIP.
 
-**Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents.
+**Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents. If compatibility is reported, preserve the original database. A verified synthetic database with valid mixed-case optional table names made one extra pre-migration backup on reopen, without changing active data.
 
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-d030093-v0.1.4-preview.zip"
 ```
 
-For v0.1.3-preview, the expected SHA-256 is `a079223eced5d124df16c1bb0685f7650b16d84a48f5afc5976c8aa95502e4fd`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.4-preview, the expected SHA-256 is `30ed4255d24aecfe80e7e08d39b8639596b57dedadf79e86853e241be87eb95f`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
@@ -59,7 +59,7 @@ For v0.1.3-preview, the expected SHA-256 is `a079223eced5d124df16c1bb0685f7650b1
 - **Manage BOMs:** create, import, search and edit equipment or project BOMs, with a reusable item catalog.
 - **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit.
 - **Compare changes:** review the selected saved revision against its immediate predecessor inside the main workspace; filter the real change groups, search both revisions, and inspect exact before/after values. In local file comparisons, omitted optional fields are distinguished from explicit blank cells. Open the separate comparison report or compare two local files when needed.
-- **Exchange CSV and XLSX:** import either English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language.
+- **Exchange CSV and XLSX:** import UTF-8 CSV or macro-free XLSX with English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language. CSV/XLSX are for nine-field BOM exchange, not complete database backup; see [file format and repeated rows](docs/FILE-FORMAT.md).
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
 - **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
 
