@@ -4,19 +4,21 @@ New profiles start in English with the dark theme. Switch to Korean (한국어) 
 
 ## Local use
 
-### Run the portable v0.1.2-preview
+### Run the portable v0.1.3-preview
 
-1. Download the [Windows x64 ZIP](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.2-preview/BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip) and install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or plain .NET Runtime.
+1. Download the [Windows x64 ZIP](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.3-preview/BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip) and install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or plain .NET Runtime.
 2. Choose **Extract all** in File Explorer to a fixed local folder and run `CertDesk.Client.exe`. Keep the application files together.
 3. In the left **Tools** section, choose **Open sample BOM**. A fresh example has 18 fictional parts in R1. If the sample for your current language already exists, it opens the existing BOM; it is not reset. Switching the interface language may create a separate sample.
 4. Choose **Edit BOM**, change the **Base frame** (FR-1001) quantity from 1 to 2 in the fresh sample, choose **Save revision**, enter a **Change reason** in the prompt, then choose **OK**.
 5. Choose **Review changes** for R1 → R2 in the fresh example. R1 stays intact; for an existing sample, compare the newly saved revision with the preceding one.
 
-Ordinary local use needs no server, account or Internet after setup. The runtime and optional company server are not bundled. This is an unsigned portable preview, not an installer; follow Windows and workplace security policies and do not bypass warnings or protections. Check the ZIP's SHA-256 against the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview); the checksum verifies file integrity, not a digital signature. Developers building the client from source can instead follow [BUILD.md](BUILD.md).
+Ordinary local use needs no server, account or Internet after setup. The runtime and optional company server are not bundled. This is an unsigned portable preview, not an installer; follow Windows and workplace security policies and do not bypass warnings or protections. Check the ZIP's SHA-256 against the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview); the checksum verifies file integrity, not a digital signature. Developers building the client from source can instead follow [BUILD.md](BUILD.md).
 
 ### Upgrading
 
 The new preview opens the existing per-user local database. Create a verified database backup before upgrading, and retain original drawing files separately. Returning to an earlier executable is not a database rollback.
+
+v0.1.3 rejects an incompatible existing drawing-link table before migration changes; a valid older database without the optional table remains supported. Preserve the original database if an incompatibility is reported.
 
 ### Local workspace
 
