@@ -234,6 +234,7 @@ internal static class MultilineStorageQa
                 "multiline storage: stale source row version rejected, database bytes unchanged");
         }
         RunRawCopy(freshSettingsRoot,check);
+        RunSuccessorHistory(freshSettingsRoot,check);
     }
 
     // Keep the existing twelve multiline assertions unchanged. The separate
@@ -389,6 +390,98 @@ internal static class MultilineStorageQa
                 exact=Hex(f,nameRaw,Text(Rows(next)[0],"Id"))==raw&&Hex(f,nameRaw,id)==raw;
             }
             check(exact,"raw copy: exact valid Unicode and unchanged tab bytes remain supported");
+        }
+    }
+
+    // A revision with an actual successor is historical even if a compatible
+    // externally numbered synthetic database has a gap in its revision numbers.
+    static Fixture Advance(Fixture f,string qty,int revision)
+    {
+        var result=Save(f,EditAt(f,0,7,qty));
+        Require(Status(result)==201&&Value(result)!=null&&Text(Value(result),"Revision")==revision.ToString(System.Globalization.CultureInfo.InvariantCulture),"actual generated history revision");
+        string id=Text(Value(result),"Id");Require(id!=""&&id!=f.Id,"actual distinct revision ID");
+        var next=Snapshot(f.File,f.Auth,id);
+        Require(Text(next,"Revision")==revision.ToString(System.Globalization.CultureInfo.InvariantCulture),"actual exact new revision readback");
+        return f with{Id=id,Snapshot=next};
+    }
+    static Fixture[] HistoryChain(string root,string name)
+    {
+        var first=Make(root,name,Ordinary());
+        var second=Advance(first,"4",2);var third=Advance(second,"5",3);var fourth=Advance(third,"6",4);
+        return [first,second,third,fourth];
+    }
+    static bool AccessArchived(Fixture f)
+    {
+        var result=Call(T("BomWorkspaceCore"),null,"AccessFor",f.File,f.Auth,f.Id);
+        Require(Status(result)==200&&Value(result)!=null,"actual saved revision access");
+        return Equals(Prop(Value(result),"Archived"),true);
+    }
+    static bool ExactHead(Fixture f)
+    {
+        var result=Call(T("BomWorkspaceCore"),null,"Projects",f.File,f.Auth);
+        Require(Status(result)==200&&Value(result) is Array,"actual latest project list");
+        var entries=((Array)Value(result)!).Cast<object>().ToArray();
+        return entries.Length==1&&Text(entries[0],"Id")==f.Id&&Text(entries[0],"Revision")==Text(f.Snapshot,"Revision");
+    }
+    static bool ArchivedSaveRejected(Fixture f)
+    {
+        string before=Sha(f.File);
+        bool conflict=false;
+        try{
+            var result=Save(f,EditAt(f,0,7,"9"));
+            conflict=Status(result)==409&&Value(result)==null;
+        }
+        catch(InvalidOperationException ex) when(ex.Message.StartsWith("SQLite 19:",StringComparison.Ordinal)
+            &&ex.Message.Contains("bom_revision_links.",StringComparison.Ordinal)){
+            // The previous gap bug reached a uniqueness violation rather than
+            // returning the archived-version 409. Keep this a targeted failed
+            // assertion; do not suppress unrelated fixture exceptions.
+        }
+        string after=Sha(f.File);var read=Snapshot(f.File,f.Auth,f.Id);
+        return conflict&&before==after&&Fields(Rows(read)[0]).SequenceEqual(Fields(Rows(f.Snapshot)[0]));
+    }
+    static void RunSuccessorHistory(string freshSettingsRoot,Action<bool,string> check)
+    {
+        string root=Path.Combine(freshSettingsRoot,"history-successor-fixtures");
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||File.Exists(root)||Directory.Exists(root))
+            throw new IOException("Generated successor fixture root is not fresh.");
+        Directory.CreateDirectory(root);
+        {
+            var chain=HistoryChain(root,"normal-chain");
+            var read=chain.Select(Reload).ToArray();
+            check(read.Select((fixture,i)=>Equals(Prop(fixture.Snapshot,"Archived"),i<3)
+                &&AccessArchived(fixture)==(i<3)).All(x=>x)&&ExactHead(read[3])&&ArchivedSaveRejected(read[2]),
+                "history successor: normal chain archives only former revisions and rejects archived save");
+        }
+        {
+            var chain=HistoryChain(root,"numbered-gap");
+            // Change only the isolated synthetic revision numbers, not IDs,
+            // parent/family links, part rows, original import or schema.
+            Sql(chain[3],"UPDATE bom_revision_links SET rev=? WHERE project_id=?",5,chain[3].Id);
+            Sql(chain[2],"UPDATE bom_revision_links SET rev=? WHERE project_id=?",4,chain[2].Id);
+            var middle=Reload(chain[2]);var head=Reload(chain[3]);
+            var history=((Array)Prop(middle.Snapshot,"History")!).Cast<object>().Select(x=>Text(x,"Revision")).ToArray();
+            Require(history.SequenceEqual(["1","2","4","5"])&&Text(middle.Snapshot,"Revision")=="4"
+                &&Text(head.Snapshot,"Revision")=="5"&&AccessArchived(middle)&&ExactHead(head),"actual external numbered-gap shape and successor");
+            check(Equals(Prop(middle.Snapshot,"Archived"),true)&&AccessArchived(middle)&&ExactHead(head),
+                "history successor: numbered-gap middle snapshot is archived, exact latest head unchanged");
+            check(ArchivedSaveRejected(middle)&&ExactHead(head),
+                "history successor: numbered-gap archived save returns conflict and preserves database bytes");
+            var next=Advance(head,"7",6);
+            check(ExactHead(next)&&Text(next.Snapshot,"Family")==Text(head.Snapshot,"Family")
+                &&Text(Rows(next.Snapshot)[0],"Quantity")=="7"&&Text(Rows(Reload(head).Snapshot)[0],"Quantity")=="6",
+                "history successor: legitimate numbered-gap head can save exact R6 without changing original quantity");
+        }
+        {
+            var chain=HistoryChain(root,"lower-head");
+            Sql(chain[1],"UPDATE bom_revision_links SET rev=? WHERE project_id=?",7,chain[1].Id);
+            Sql(chain[2],"UPDATE bom_revision_links SET rev=? WHERE project_id=?",8,chain[2].Id);
+            Sql(chain[3],"UPDATE bom_revision_links SET rev=? WHERE project_id=?",3,chain[3].Id);
+            var head=Reload(chain[3]);
+            Require(Text(head.Snapshot,"Revision")=="3"&&((Array)Prop(head.Snapshot,"History")!).Length==4
+                &&!AccessArchived(head)&&ExactHead(head),"actual malformed lowered current head");
+            check(Equals(Prop(head.Snapshot,"Archived"),true)&&ArchivedSaveRejected(head),
+                "history successor: previous conservative lowered malformed head remains rejected without widening writes");
         }
     }
 }
