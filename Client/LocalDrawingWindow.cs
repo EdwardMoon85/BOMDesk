@@ -74,7 +74,7 @@ internal static class LocalDrawingWindow {
    linkPath.Text=state.Link is {} l?l.File.Path:UiText.Get("DrawingLinkEmpty");
    linkPath.ToolTip=linkPath.Text;
   }
-  void ResetStatus()=>status.Text=state.Link==null?UiText.Get("DrawingLinkEmpty"):state.CanUse?UiText.Get("DrawingLinkUnchecked"):UiText.Get("DrawingLinkStale");
+  void ResetStatus()=>status.Text=state.Link==null?UiText.Get("DrawingLinkEmpty"):state.CanUse?UiText.Get("DrawingLinkUnchecked"):UiText.Get(state.Archived?"DrawingLinkStaleArchived":"DrawingLinkStale");
   async Task<LocalDrawingState> ReadState(CancellationToken token){
    var current=await Task.Run(()=>LocalDrawingStore.Read(file,project,part),token);
    if(current==null)throw new LinkConflict();return current;
