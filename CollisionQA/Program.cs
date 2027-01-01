@@ -9,6 +9,8 @@ public class FakeDesk : DispatchProxy
 {
     public string Name = "Demo Assembly";
     public bool Created;
+    public bool RevisionMode; public int Commits;
+    public string ListMode="visible"; public string SnapshotMode="valid";
     public string? Returned;
     public readonly List<string> Snapshots = [];
     public int Imports, ProjectLists;
@@ -27,10 +29,24 @@ public class FakeDesk : DispatchProxy
             case "Import":
                 Imports++; if (!Equals(args![0],Name) || !(args[1] as string ?? "").Contains("typed row 0015")) throw new InvalidDataException("unexpected submitted draft");
                 value=C("ImportOutcome",Returned,Created,"");break;
+            case "Commit":
+                Commits++; if(!RevisionMode)throw new InvalidOperationException("unexpected commit");value=New;break;
             case "Projects":
-                ProjectLists++;value=A("DeskProject",C("DeskProject",Other,"First, not new",1,1),C("DeskProject",New,"Saved as alias",1,1));break;
+                ProjectLists++;
+                if(ListMode=="fail")throw new IOException("synthetic list read failure");
+                if(ListMode=="missing"){value=A("DeskProject",C("DeskProject",Other,"Other BOM",1,1));break;}
+                if(ListMode=="duplicate"){value=A("DeskProject",C("DeskProject",New,Name,1,1),C("DeskProject",New,Name,1,1));break;}
+                value=A("DeskProject",C("DeskProject",Other,"First, not new",1,1),C("DeskProject",New,"Saved as alias",RevisionMode?2:1,1));break;
             case "Snapshot":
                 var id=(string)args![0]!;Snapshots.Add(id);
+                if(SnapshotMode=="fail")throw new IOException("synthetic snapshot failure");
+                if(SnapshotMode=="wrong")id=Other;
+                if(RevisionMode){
+                    var first=C("DeskHistory",Other,"Versioned",1,"","","2001-01-01");
+                    var history=id==New?A("DeskHistory",first,C("DeskHistory",New,"Versioned",2,Other,"Revision","2001-01-02")):A("DeskHistory",first);
+                    var row=C("DeskRow","01","0015","typed row 0015","","","구매품","","","1","EA","",1L);
+                    value=C("DeskSnapshot",id,"Versioned",Other,id==New?2:1,1L,false,history,A("DeskRow",row));break;
+                }
                 value=C("DeskSnapshot",id,"Saved as alias",id,1,1L,false,
                     A("DeskHistory",C("DeskHistory",id,"Saved as alias",1,"","","2001-01-01")),A("DeskRow"));break;
             default:throw new InvalidOperationException("Unexpected repository call "+method.Name);
@@ -69,6 +85,41 @@ class Program
                 Check(Equals(Prop(Prop(w,"CurrentDoc")!,"Id"),FakeDesk.New)&&!(bool)Prop(w,"HasChanges")!&&Equals(Field(w,"notice"),"SavedRev"),"created: saved revision displayed");
             }
             Check(!w.IsVisible,scenario.Item1+": headless throughout");
+        }
+        foreach (var scenario in new[]{"missing","duplicate","list-failure","snapshot-failure","wrong-snapshot","manual-other"}){
+            var instance=DispatchProxy.Create(iface,typeof(FakeDesk));var repo=(FakeDesk)instance;repo.Created=true;repo.Returned=FakeDesk.New;
+            repo.ListMode=scenario switch{"missing" or "manual-other"=>"missing","duplicate"=>"duplicate","list-failure"=>"fail",_=>"visible"};
+            repo.SnapshotMode=scenario switch{"snapshot-failure"=>"fail","wrong-snapshot"=>"wrong",_=>"valid"};
+            var win=(Window)t.GetConstructors(FakeDesk.B).Single(c=>c.GetParameters() is [{ParameterType:var p},_] && p==iface).Invoke([instance,null]);
+            t.GetMethod("BeginNew",FakeDesk.B)!.Invoke(win,[repo.Name]);
+            var rows=(IList)Field(win,"rows")!;var item=rows[0]!;
+            item.GetType().GetProperty("Number")!.SetValue(item,"0015");item.GetType().GetProperty("Name")!.SetValue(item,"typed row 0015");
+            void Click(string name){var b=(Button)win.FindName(name);b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));((Task)Prop(win,"Last")!).GetAwaiter().GetResult();}
+            Click("SaveBtn");
+            Check(repo.Imports==1 && Prop(win,"CurrentDoc")==null && !repo.Snapshots.Contains(FakeDesk.Other),scenario+": do not display an unrelated BOM after save");
+            Check(!(bool)Prop(win,"HasChanges")! && !((Button)win.FindName("SaveBtn")).IsEnabled && Equals(Field(win,"notice"),"SavedWaiting"),scenario+": committed and readback pending (no false revision)");
+            Click("SaveBtn"); Click("RefreshBtn");
+            Check(repo.Imports==1 && Prop(win,"CurrentDoc")==null && !repo.Snapshots.Contains(FakeDesk.Other),scenario+": retry only reads");
+            if(scenario=="manual-other"){
+                var projects=(ListBox)win.FindName("Projects");projects.SelectedIndex=0;((Task)Prop(win,"Last")!).GetAwaiter().GetResult();
+                Check(Equals(Prop(Prop(win,"CurrentDoc")!,"Id"),FakeDesk.Other) && Field(win,"savedReceipt")==null,scenario+": explicit user choice can leave pending state");
+            }else{
+                repo.ListMode="visible";repo.SnapshotMode="valid";Click("RefreshBtn");
+                Check(repo.Imports==1 && Equals(Prop(Prop(win,"CurrentDoc")!,"Id"),FakeDesk.New) && Equals(Field(win,"notice"),"SavedRev"),scenario+": exact saved BOM shown after recovery");
+            }
+            Check(!win.IsVisible,scenario+": did not show a window");
+        }
+        {
+            var instance=DispatchProxy.Create(iface,typeof(FakeDesk));var repo=(FakeDesk)instance;repo.RevisionMode=true;repo.ListMode="missing";
+            var w=(Window)t.GetConstructors(FakeDesk.B).Single(c=>c.GetParameters() is [{ParameterType:var p},_]&&p==iface).Invoke([instance,null]);
+            t.GetProperty("QaPrompt",FakeDesk.B)!.SetValue(w,new Func<string,string,string?>((_,_)=>"fixture change"));
+            ((Task)t.GetMethod("Open",FakeDesk.B)!.Invoke(w,[FakeDesk.Other])!).GetAwaiter().GetResult();
+            void Click(string n){((Button)w.FindName(n)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));((Task)Prop(w,"Last")!).GetAwaiter().GetResult();}
+            Click("EditBtn");var row=((IList)Field(w,"rows")!)[0]!;row.GetType().GetProperty("Quantity")!.SetValue(row,"2");
+            Click("SaveBtn");Check(repo.Commits==1&&repo.Imports==0&&Prop(w,"CurrentDoc")==null&&Equals(Field(w,"notice"),"SavedWaiting"),"revision Save: no fallback to previous revision");
+            Click("SaveBtn");Click("RefreshBtn");Check(repo.Commits==1&&repo.Imports==0,"revision pending: no repeat commit");
+            repo.ListMode="visible";Click("RefreshBtn");var doc=Prop(w,"CurrentDoc");
+            Check(doc!=null&&Equals(Prop(doc,"Id"),FakeDesk.New)&&Equals(Prop(doc,"Family"),FakeDesk.Other)&&Equals(Prop(doc,"Revision"),2)&&Equals(Field(w,"notice"),"SavedRev"),"revision recovery: exact successor and family");
         }
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
