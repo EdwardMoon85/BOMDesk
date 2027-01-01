@@ -30,12 +30,33 @@ public partial class BomDeskWindow:Window{
   if(selected==null||previous==null||string.IsNullOrWhiteSpace(selected.Parent)||!String.Equals(previous.Id,selected.Parent,StringComparison.Ordinal)||current.History.Count(h=>h.Id==previous.Id)!=1)return null;
   return previous;
  }
+ // Local outputs must represent the exact visible saved data; do not silently substitute newer rows after a read.
+ sealed class OutputSelectionChangedException():IOException("The selected saved output data changed."){}
+ static bool MatchesVisibleOutput(DeskSnapshot shown,DeskSnapshot fresh){
+  if(!MatchesRequestedSnapshot(fresh,shown.Id)||fresh.Family!=shown.Family||fresh.Revision!=shown.Revision||fresh.Rows.Length!=shown.Rows.Length)return false;
+  for(int i=0;i<shown.Rows.Length;i++)if(shown.Rows[i].Id!=fresh.Rows[i].Id||shown.Rows[i].Fields()!=fresh.Rows[i].Fields())return false;
+  return true;
+ }
+ async Task<DeskSnapshot[]> ReadVerifiedLocalOutput(DeskSnapshot shown,DeskHistory? previous=null){
+  if(embedded==null)throw new InvalidOperationException("Local saved output requires local storage.");
+  string[] ids=previous==null?[shown.Id]:[shown.Id,previous.Id];
+  var exact=await embedded.OutputSnapshots(ids);
+  if(exact.Length!=ids.Length||!MatchesVisibleOutput(shown,exact[0]))throw new OutputSelectionChangedException();
+  if(previous!=null){
+   var parent=PreviousRevision(exact[0]);
+   if(parent==null||parent.Id!=previous.Id||parent.Revision!=previous.Revision||parent.Parent!=previous.Parent)throw new OutputSelectionChangedException();
+   if(!MatchesRequestedSnapshot(exact[1],previous.Id))throw new InvalidDataException("Selected comparison base identity is invalid.");
+  }
+  return exact;
+ }
  async Task<DeskSnapshot?> ReadComparisonBase(DeskSnapshot current,DeskHistory previous){
   bool verified=false;
-  try{var old=await ReadExactSnapshot(previous.Id);var identity=old.History.Single(h=>h.Id==old.Id);
+  try{var old=embedded==null?await ReadExactSnapshot(previous.Id):(await ReadVerifiedLocalOutput(current,previous))[1];var identity=old.History.Single(h=>h.Id==old.Id);
    if(old.Revision!=previous.Revision||!String.Equals(old.Family,current.Family,StringComparison.Ordinal)||!String.Equals(identity.Parent,previous.Parent,StringComparison.Ordinal))throw new InvalidDataException("BOM comparison base does not match the selected revision's parent.");
    verified=true;return old;
-  }catch(InvalidDataException){Msg("ComparisonBaseInvalid");return null;}
+  }catch(SourceIntegrityException){Msg("ComparisonSourceIntegrityInvalid");return null;}
+  catch(OutputSelectionChangedException){Msg("OutputSourceChanged");return null;}
+  catch(InvalidDataException){Msg("ComparisonBaseInvalid");return null;}
   finally{
    // A failed revalidation must not leave an earlier comparison available for export.
    if(!verified&&doc?.Id==current.Id){
@@ -208,7 +229,7 @@ public partial class BomDeskWindow:Window{
   loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=familyHeads.Length==1?familyHeads[0]:null;Projects.SelectedItem=selected;}finally{loading=false;}
   ShowSnapshot(id,snapshot);Msg("ImportOpenedExisting");
  }
- void ExportClick(object s,RoutedEventArgs e){if(doc==null||working||editing){Msg("CopyRaw");return;}string? path;if(QaFile!=null)path=QaFile(true);else{var p=new SaveFileDialog{Title=UiText.Get("SaveFile"),Filter=UiText.Get("ExcelKind"),FileName="BOM-R"+doc.Revision+".xlsx",AddExtension=true,OverwritePrompt=true};path=p.ShowDialog(this)==true?p.FileName:null;}if(path==null)return;bool english=UiText.Code=="en";Dispatch(async()=>{if(company!=null)await VerifyRemote();var values=doc.Rows.Select(x=>x.Fields()).ToArray();try{await Task.Run(()=>DeskFiles.ExportLocalized(path,Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),values,english));Msg("Exported",values.Length);}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or InvalidDataException){Msg("ExportFail");}});}
+ void ExportClick(object s,RoutedEventArgs e){if(doc==null||working||editing){Msg("CopyRaw");return;}var shown=doc;string? path;if(QaFile!=null)path=QaFile(true);else{var p=new SaveFileDialog{Title=UiText.Get("SaveFile"),Filter=UiText.Get("ExcelKind"),FileName="BOM-R"+doc.Revision+".xlsx",AddExtension=true,OverwritePrompt=true};path=p.ShowDialog(this)==true?p.FileName:null;}if(path==null)return;bool english=UiText.Code=="en";Dispatch(async()=>{if(company!=null)await VerifyRemote();if(embedded!=null){try{await ReadVerifiedLocalOutput(shown);if(doc==null||!MatchesVisibleOutput(shown,doc)||editing||blocked||offline)throw new OutputSelectionChangedException();}catch(SourceIntegrityException){Msg("ExportSourceIntegrityInvalid");return;}catch(OutputSelectionChangedException){Msg("OutputSourceChanged");return;}}var values=(embedded!=null?shown:doc!).Rows.Select(x=>x.Fields()).ToArray();try{await Task.Run(()=>DeskFiles.ExportLocalized(path,Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),values,english));Msg("Exported",values.Length);}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or InvalidDataException){Msg("ExportFail");}});}
  void CompareClick(object s,RoutedEventArgs e){if(doc==null||working||editing||blocked||offline)return;var selectedDoc=doc;var before=PreviousRevision(selectedDoc);if(before==null){Msg("PickCompare");return;}Dispatch(async()=>{var old=await ReadComparisonBase(selectedDoc,before);if(old==null||doc?.Id!=selectedDoc.Id||blocked||offline||editing)return;var changes=DeskFiles.Compare(old,selectedDoc);comparedDocId=selectedDoc.Id;comparedChangeCount=changes.Count(v=>v.Kind!=Difference.Unchanged);comparedBeforeRevision=old.Revision;comparedAfterRevision=selectedDoc.Revision;UpdateMetrics();PublishComparisonCompletion(comparedChangeCount,(old.Revision,selectedDoc.Revision));DeskDialogs.Compare(this,changes,$"R{old.Revision} → R{selectedDoc.Revision}",old,selectedDoc);});}
  async Task<Row[]?> ReadLocalComparisonFile(string path){try{return await BomDifference.FromFile(path,default);}catch(InvalidDataException ex){string key="ComparisonFileInvalid";if(BomFileIntake.TryNotice(ex,out var issue))key=issue switch{"ImportUtf8Required"=>"ComparisonFileUtf8Required","ImportFormulaHeader"=>"ComparisonFileFormulaHeader",_=>key};Msg(key,Path.GetFileName(path));return null;}}
  void FileCompareClick(object s,RoutedEventArgs e){if(working)return;string? Select(string k){var p=new OpenFileDialog{Title=UiText.Get(k),Filter=UiText.Get("FileFilter")};return p.ShowDialog(this)==true?p.FileName:null;}var l=Select("Before");if(l==null)return;var r=Select("After");if(r==null)return;Dispatch(async()=>{var a=await ReadLocalComparisonFile(l);if(a==null)return;var b=await ReadLocalComparisonFile(r);if(b==null)return;var changes=BomDifference.Compare(a,b);PublishComparisonCompletion(changes.Count(v=>v.Kind!=Difference.Unchanged));DeskDialogs.Compare(this,changes,Path.GetFileName(l)+" → "+Path.GetFileName(r));});}

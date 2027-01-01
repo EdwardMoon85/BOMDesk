@@ -47,7 +47,7 @@ internal static class BomWorkspaceCore{
  // Validate only rows that will actually be copied. Compare persisted SQLite BLOB
  // values directly inside the original transaction; don't materialize hex/large
  // malformed strings or change the global zero-terminated Db.Text decoder.
- static bool MatchesRawSourceRows(Db db,string project,Row[] rows,HashSet<string> multiline){
+ static bool MatchesRawSourceRows(Db db,string project,Row[] rows,HashSet<string> multiline,bool includeQuantityIssue=true){
   // 13 parameters per row + 2 project parameters, at most 834 per statement.
   // Keep SQLite's exact version predicate for the previous multiline exception;
   // other rows retain the existing decoded source identity/version validation.
@@ -64,8 +64,9 @@ internal static class BomWorkspaceCore{
     "CAST(p.vendor AS BLOB)=CAST(e.f2 AS BLOB) AND CAST(p.model AS BLOB)=CAST(e.f3 AS BLOB) AND "+
     "CAST(p.kind AS BLOB)=CAST(e.f4 AS BLOB) AND CAST(p.revision AS BLOB)=CAST(e.f5 AS BLOB) AND "+
     "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(e.f6 AS BLOB) AND "+
-    "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(e.f7 AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(e.f8 AS BLOB) AND "+
-    "CAST(COALESCE(q.issue,'') AS BLOB)=CAST(e.f9 AS BLOB))=1",r=>r.Integer(0),args.ToArray()).Single();
+    "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(e.f7 AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(e.f8 AS BLOB)"+
+    // Saved output uses only the nine Fields; revision copying also retains its exact stored diagnostic.
+    (includeQuantityIssue?" AND CAST(COALESCE(q.issue,'') AS BLOB)=CAST(e.f9 AS BLOB)":"")+")=1",r=>r.Integer(0),args.ToArray()).Single();
    if(count!=batch.Length)return false;
   }
   return true;
@@ -73,6 +74,10 @@ internal static class BomWorkspaceCore{
  static bool MatchesRawProjectName(Db db,string family,string name)=>db.Query(
   "SELECT COUNT(*) FROM projects WHERE id=? AND CAST(id AS BLOB)=CAST(? AS BLOB) AND CAST(name AS BLOB)=CAST(? AS BLOB)",
   r=>r.Integer(0),family,family,name).Single()==1;
+ // A saved output uses project identity and the nine fields, not unrelated project title, notes or diagnostic text.
+ static bool MatchesRawOutputIdentity(Db db,Snapshot s,Hist own)=>db.Query(
+  "SELECT COUNT(*) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? AND CAST(p.id AS BLOB)=CAST(? AS BLOB) AND CAST(COALESCE(b.family_id,p.id) AS BLOB)=CAST(? AS BLOB) AND COALESCE(b.rev,1)=? AND CAST(COALESCE(b.parent_id,'') AS BLOB)=CAST(? AS BLOB)",
+  r=>r.Integer(0),s.Id,s.Id,s.Family,s.Revision,own.Parent).Single()==1;
  static StoreResult<RevisionCreated> Fail(int code,string msg)=>new(code,null,msg);
  internal static StoreResult<RevisionCreated> Save(string file,Func<Db,StorageActor?> resolve,string id,Func<Snapshot,Commit?> make){
   using var db=new Db(file,false,false);StoreResult<RevisionCreated> result=new(404,null);try{db.Transaction(()=>{
@@ -109,9 +114,23 @@ internal static class BomWorkspaceCore{
   if(r.Fields==null||s.Rows.SingleOrDefault(x=>x.Id==r.TargetId) is not {} selected||selected.Version!=r.ExpectedVersion)return null;
   return new(r.ExpectedStamp,r.Reason,s.Rows.Select(row=>new DraftRow(row.Id,row.Version,row.Id==r.TargetId?r.Fields:AsFields(row))).ToArray());
  });
- internal static StoreResult<Snapshot> SnapshotFor(string file,Func<Db,StorageActor?> auth,string id)=>StorageAccess.Read(file,auth,(db,u)=>{
+ static StoreResult<Snapshot> ReadSnapshot(Db db,StorageActor u,string id){
   bool edit=true;if(u.Account!=null){var family=StorageAccess.Family(db,id);var role=family==null?null:StorageAccess.Role(db,u.Account,family);if(role==null)return new StoreResult<Snapshot>(403,null);edit=role=="editor";}
   var s=Load(db,id);return s==null?new(404,null):new(200,s with{CanEdit=edit});
+ }
+ internal static StoreResult<Snapshot> SnapshotFor(string file,Func<Db,StorageActor?> auth,string id)=>StorageAccess.Read(file,auth,(db,u)=>ReadSnapshot(db,u,id));
+ // One read transaction verifies exactly the saved revision or pair used by local output, without changing ordinary display/read.
+ internal static StoreResult<Snapshot[]> OutputSnapshots(string file,Func<Db,StorageActor?> auth,string[] ids)=>StorageAccess.Read<Snapshot[]>(file,auth,(db,u)=>{
+  if(ids==null||ids.Length is <1 or >2||ids.Any(String.IsNullOrWhiteSpace)||ids.Distinct(StringComparer.Ordinal).Count()!=ids.Length)return new(400,null,"Invalid selected output identity.");
+  var output=new Snapshot[ids.Length];var noVersionExemption=new HashSet<string>(StringComparer.Ordinal);
+  for(int i=0;i<ids.Length;i++){
+   var r=ReadSnapshot(db,u,ids[i]);if(r.Status!=200||r.Value==null)return new(r.Status,null,r.Error);
+   var s=r.Value;var own=s.History.Where(h=>h.Id==s.Id).ToArray();
+   if(own.Length!=1||own[0].Revision!=s.Revision)return new(400,null,"Invalid selected output identity.");
+   if(!MatchesRawOutputIdentity(db,s,own[0])||!MatchesRawSourceRows(db,s.Id,s.Rows,noVersionExemption,false))return new StoreResult<Snapshot[]>(400,null,"Original saved output data could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+   output[i]=s;
+  }
+  return new(200,output);
  });
  internal static StoreResult<AccessEntry> AccessFor(string file,Func<Db,StorageActor?> auth,string id)=>StorageAccess.Read(file,auth,(db,u)=>{
   var family=StorageAccess.Family(db,id);if(family==null)return new StoreResult<AccessEntry>(u.Account!=null?403:404,null);
