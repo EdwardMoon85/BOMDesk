@@ -98,7 +98,7 @@ public partial class BomDeskWindow:Window{
  }}
  void Msg(string key,params object[] a){if(savedReceipt!=null&&!blocked&&key is not ("ImportCancelled" or "ImportFail" or "ImportNotOpened" or "ImportUtf8Required" or "ImportFormulaHeader" or "ImportWorksheetCoordinates")){key=offline?"SavedWaitingOffline":"SavedWaiting";a=[];}notice=key;args=a;Notice.Text=UiText.F(key,a);}
  async Task Gate(Func<Task> action){if(working)return;working=true;Update();try{await action();}catch(DeskAccessException){LockRemote();}catch(HttpRequestException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(TaskCanceledException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(UnauthorizedAccessException){Msg("Allowed");}catch(InvalidDataException){Msg("Invalid");}catch(SourceIntegrityException){Msg("RawSourceIntegrityInvalid");}catch(IOException e){Msg(e.Message=="CONFLICT"?"Conflict":e.Message=="INVALID"?"InvalidSave":"Unknown");}catch(InvalidOperationException){Msg("Unknown");}finally{working=false;Update();}}
- void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
+ void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;Projects.Tag=null;projectIdentity=ProjectIdentityHints.Empty;ProjectSearch.Text="";History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
  async Task VerifyRemote(){if(company==null)return;var s=await api.Session();if(!String.Equals(s.Account,company.Account,StringComparison.Ordinal))throw new DeskAccessException(401);company=s;
    if(doc!=null){var right=await api.Access(doc.Id);doc=doc with{CanEdit=right.CanEdit,Archived=right.Archived};if(editing&&!right.CanEdit){Msg("CompanyReadOnly");}else if(editing&&right.Archived)Msg("Conflict");}
    offline=false;
@@ -112,7 +112,7 @@ public partial class BomDeskWindow:Window{
  void ToggleDraft(bool yes){editing=yes;changed=false;Update();}
  void Update(){if(loading||!IsInitialized)return;if(reviewState!=null&&(blocked||offline||editing||doc?.Id!=reviewState.After.Id))CloseReview();Sheet.IsReadOnly=!editing||working||blocked||offline||(company!=null&&!isNew&&doc?.CanEdit!=true);Welcome.Visibility=doc==null&&!isNew&&savedReceipt==null?Visibility.Visible:Visibility.Collapsed;WelcomeSampleBtn.Visibility=company==null&&confirmedNoProjects&&SampleBtn.Visibility==Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
  EditBtn.Visibility=editing?Visibility.Collapsed:Visibility.Visible;EditBtn.IsEnabled=doc!=null&&!doc.Archived&&doc.CanEdit&&!working&&!offline&&!blocked;SaveBtn.Visibility=CancelBtn.Visibility=EditBar.Visibility=editing?Visibility.Visible:Visibility.Collapsed;SaveBtn.IsEnabled=editing&&changed&&!working&&!blocked&&!offline&&(company==null||(isNew?company.CanCreate:doc?.CanEdit==true&&!doc.Archived));CancelBtn.IsEnabled=!working&&!blocked;EditBar.IsEnabled=SaveBtn.IsEnabled||editing&&!working&&!blocked&&!offline&&(company==null||(isNew?company.CanCreate:doc?.CanEdit==true&&!doc.Archived));
- CompareBtn.IsEnabled=ReviewBtn.IsEnabled=PreviousRevision(doc)!=null&&!editing&&!working&&!blocked&&!offline;BackToBomBtn.IsEnabled=!working;RevisionReviewHost.IsEnabled=!working&&!blocked&&!offline;ExportBtn.IsEnabled=doc!=null&&!editing&&!working&&!blocked&&!offline;NewBtn.IsEnabled=ImportBtn.IsEnabled=!editing&&!working&&!blocked&&!offline&&(company==null||company.CanCreate);History.IsEnabled=!editing&&!working&&!blocked&&!offline;FileDiff.IsEnabled=!working&&!blocked;BrowseBtn.IsEnabled=GlobalFind.IsEnabled=!working&&!blocked&&!offline;RefreshBtn.IsEnabled=!blocked&&!working;SampleBtn.IsEnabled=company==null&&!editing&&!working&&!blocked&&!offline&&savedReceipt==null;Projects.IsEnabled=!blocked&&!offline;TitleText.Text=isNew?newName:doc?.History.First().Name??UiText.Get("Choose");ModeText.Text=isNew?UiText.Get("NewData"):doc==null?UiText.Get("QuickText"):$"R{doc.Revision}  ·  "+UiText.Get(editing?(changed?"Draft":"DraftClean"):doc.Archived?"Archived":"Saved");Count.Text=reviewState!=null?UiText.F("InlinePairFooter",reviewState.Before.Revision,reviewState.After.Revision):UiText.F("Rows",Sheet.Items.Count,rows.Count);UpdateMetrics();if(company!=null){ScopeStatus.Text=UiText.F("CompanyStatus",company.Account);if(blocked){TitleText.Text=UiText.Get("CompanyDenied");ModeText.Text="";Count.Text="";Notice.Text=UiText.Get("CompanyRevoked");}else if(offline)Notice.Text=UiText.Get(savedReceipt!=null?"SavedWaitingOffline":"CompanyOffline");else Notice.Text=UiText.F(notice,args);}else {Notice.Text=UiText.F(notice,args);if(embedded!=null){ScopeStatus.Text=UiText.F("EmbeddedStatus",System.IO.Path.GetFileName(embedded.Database.FilePath));ScopeStatus.ToolTip=embedded.Database.FilePath;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}}CompanyModeBtn.IsEnabled=LocalModeBtn.IsEnabled=!working&&!editing;Title="BOMDesk · "+UiText.Get(company!=null?"CompanyWindow":embedded!=null?"LocalWindow":"AppTitle");UpdateSide();}
+ CompareBtn.IsEnabled=ReviewBtn.IsEnabled=PreviousRevision(doc)!=null&&!editing&&!working&&!blocked&&!offline;BackToBomBtn.IsEnabled=!working;RevisionReviewHost.IsEnabled=!working&&!blocked&&!offline;ExportBtn.IsEnabled=doc!=null&&!editing&&!working&&!blocked&&!offline;NewBtn.IsEnabled=ImportBtn.IsEnabled=!editing&&!working&&!blocked&&!offline&&(company==null||company.CanCreate);History.IsEnabled=!editing&&!working&&!blocked&&!offline;FileDiff.IsEnabled=!working&&!blocked;BrowseBtn.IsEnabled=GlobalFind.IsEnabled=!working&&!blocked&&!offline;RefreshBtn.IsEnabled=!blocked&&!working;SampleBtn.IsEnabled=company==null&&!editing&&!working&&!blocked&&!offline&&savedReceipt==null;Projects.IsEnabled=!blocked&&!offline;ProjectSearch.IsEnabled=!blocked;TitleText.Text=isNew?newName:doc?.History.First().Name??UiText.Get("Choose");ModeText.Text=isNew?UiText.Get("NewData"):doc==null?UiText.Get("QuickText"):$"R{doc.Revision}  ·  "+UiText.Get(editing?(changed?"Draft":"DraftClean"):doc.Archived?"Archived":"Saved");Count.Text=reviewState!=null?UiText.F("InlinePairFooter",reviewState.Before.Revision,reviewState.After.Revision):UiText.F("Rows",Sheet.Items.Count,rows.Count);UpdateMetrics();if(company!=null){ScopeStatus.Text=UiText.F("CompanyStatus",company.Account);if(blocked){TitleText.Text=UiText.Get("CompanyDenied");ModeText.Text="";Count.Text="";Notice.Text=UiText.Get("CompanyRevoked");}else if(offline)Notice.Text=UiText.Get(savedReceipt!=null?"SavedWaitingOffline":"CompanyOffline");else Notice.Text=UiText.F(notice,args);}else {Notice.Text=UiText.F(notice,args);if(embedded!=null){ScopeStatus.Text=UiText.F("EmbeddedStatus",System.IO.Path.GetFileName(embedded.Database.FilePath));ScopeStatus.ToolTip=embedded.Database.FilePath;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}}CompanyModeBtn.IsEnabled=LocalModeBtn.IsEnabled=!working&&!editing;Title="BOMDesk · "+UiText.Get(company!=null?"CompanyWindow":embedded!=null?"LocalWindow":"AppTitle");UpdateSide();}
  DraftPart? displayedSideItem;
  void UpdateSide(){if(Side==null)return;bool has=reviewState==null&&!blocked&&Sheet.SelectedItems.Count==1&&Sheet.SelectedItem is DraftPart;Side.Visibility=has?Visibility.Visible:Visibility.Collapsed;if(!has){displayedSideItem=null;return;}var item=(DraftPart)Sheet.SelectedItem;bool newItem=!ReferenceEquals(displayedSideItem,item);displayedSideItem=item;SideName.Text=item.Name;RefText.Text=item.Drawing==""?"—":item.Drawing;SelNumber.Text=item.Number;SelVendor.Text=item.Vendor;SelModel.Text=item.Model;SelQty.Text=(item.Quantity+" "+item.Unit).Trim();SelRevision.Text=item.Revision;if(newItem){SideNameScroll.ScrollToTop();SideDetailsScroll.ScrollToTop();SideDrawingScroll.ScrollToTop();}LinkedBtn.IsEnabled=company==null&&!editing&&!working&&doc!=null&&item.Id!=""&&rows.Contains(item);RefreshDrawingAction(item);}
  void ReplaceRows(IEnumerable<DeskRow> listRows){EndCell();var next=listRows.Select(DraftPart.From).ToArray();foreach(var r in next)Track(r);Sheet.SelectedItems.Clear();rows.Replace(next);view?.Refresh();}
@@ -122,8 +122,10 @@ public partial class BomDeskWindow:Window{
   if(!MatchesRequestedSnapshot(snapshot,id))throw new InvalidDataException("BOM snapshot identity does not match the selected revision.");
   return snapshot;
  }
+ ProjectIdentityHints projectIdentity=ProjectIdentityHints.Empty;
+ void SetProjectItems(DeskProject[] visible){list=visible;projectIdentity=ProjectIdentityHints.From(visible);Projects.Tag=projectIdentity;Projects.ItemsSource=list;}
  void ApplyProjectList(DeskProject[] visible,DeskProject? project){
-  loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=project;Projects.SelectedItem=selected;}finally{loading=false;}
+  loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=project;Projects.SelectedItem=selected;}finally{loading=false;}
  }
  async Task LoadProjects(string? id=null){confirmedNoProjects=false;
   if(company!=null)await VerifyRemoteSessionOnly();
@@ -144,7 +146,7 @@ public partial class BomDeskWindow:Window{
  async Task VerifyRemoteSessionOnly(){if(company==null)return;var x=await api.Session();if(x.Account!=company.Account)throw new DeskAccessException(401);company=x;offline=false;}
  async Task Open(string id){var snapshot=await ReadExactSnapshot(id);ShowSnapshot(id,snapshot);}
  void ShowSnapshot(string id,DeskSnapshot snapshot){CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
- void ProjectFilter(object sender,TextChangedEventArgs e){if(loading)return;var q=ProjectSearch.Text.Trim();loading=true;try{Projects.ItemsSource=list.Where(x=>q==""||x.Name.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray();Projects.SelectedItem=selected;}finally{loading=false;}}
+ void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;var q=ProjectSearch.Text.Trim();loading=true;try{Projects.Tag=projectIdentity with{ExactIdSearch=q!=""&&list.Any(x=>x.Id==q)};Projects.ItemsSource=list.Where(x=>q==""||x.Id==q||x.Name.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray();Projects.SelectedItem=selected;}finally{loading=false;}}
  void ProjectChanged(object sender,SelectionChangedEventArgs e){
   if(loading||Projects.SelectedItem is not DeskProject target||target==selected)return;
   // Keep the last confirmed selection highlighted until the requested read succeeds.
@@ -190,7 +192,7 @@ public partial class BomDeskWindow:Window{
  async Task BeginReceiptRead(SavedReceipt ticket){
   savedReceipt=ticket;displayedReceipt=null;
   // These rows have been persisted. Do not offer another Save while acknowledgement is refreshed.
-  loading=true;try{CloseReview();isNew=editing=changed=false;doc=null;selected=null;list=[];Projects.ItemsSource=list;Projects.SelectedItem=null;History.ItemsSource=null;rows.Clear();}finally{loading=false;}
+  loading=true;try{CloseReview();isNew=editing=changed=false;doc=null;selected=null;SetProjectItems([]);Projects.SelectedItem=null;History.ItemsSource=null;rows.Clear();}finally{loading=false;}
   Msg("SavedWaiting");Update();await ReadSavedReceipt();
  }
  async Task ReadSavedReceipt(){
@@ -198,7 +200,7 @@ public partial class BomDeskWindow:Window{
   if(company!=null){await VerifyRemoteSessionOnly();if(company.Account!=ticket.Account||company.Scope!=ticket.Scope)throw new DeskAccessException(401);}
   var visible=await api.Projects();
   // Repopulate for an explicit operator choice; never select a fallback on a readback.
-  loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=null;Projects.SelectedItem=null;}finally{loading=false;}
+  loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=null;Projects.SelectedItem=null;}finally{loading=false;}
   var targets=visible.Where(p=>p.Id==ticket.Id).Take(2).ToArray();
   if(targets.Length>1||(targets.Length==1&&targets[0].Revision!=ticket.Revision)){Msg("SavedWaiting");return;}
   // Projects lists family heads only; the written revision may already be archived.
@@ -226,7 +228,7 @@ public partial class BomDeskWindow:Window{
   var visible=await api.Projects();
   var familyIds=snapshot.History.Select(h=>h.Id).ToHashSet(StringComparer.Ordinal);
   var familyHeads=visible.Where(p=>familyIds.Contains(p.Id)).Take(2).ToArray();
-  loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=familyHeads.Length==1?familyHeads[0]:null;Projects.SelectedItem=selected;}finally{loading=false;}
+  loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=familyHeads.Length==1?familyHeads[0]:null;Projects.SelectedItem=selected;}finally{loading=false;}
   ShowSnapshot(id,snapshot);Msg("ImportOpenedExisting");
  }
  void ExportClick(object s,RoutedEventArgs e){if(doc==null||working||editing){Msg("CopyRaw");return;}var shown=doc;string? path;if(QaFile!=null)path=QaFile(true);else{var p=new SaveFileDialog{Title=UiText.Get("SaveFile"),Filter=UiText.Get("ExcelKind"),FileName="BOM-R"+doc.Revision+".xlsx",AddExtension=true,OverwritePrompt=true};path=p.ShowDialog(this)==true?p.FileName:null;}if(path==null)return;bool english=UiText.Code=="en";Dispatch(async()=>{if(company!=null)await VerifyRemote();if(embedded!=null){try{await ReadVerifiedLocalOutput(shown);if(doc==null||!MatchesVisibleOutput(shown,doc)||editing||blocked||offline)throw new OutputSelectionChangedException();}catch(SourceIntegrityException){Msg("ExportSourceIntegrityInvalid");return;}catch(OutputSelectionChangedException){Msg("OutputSourceChanged");return;}}var values=(embedded!=null?shown:doc!).Rows.Select(x=>x.Fields()).ToArray();try{await Task.Run(()=>DeskFiles.ExportLocalized(path,Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),values,english));Msg("Exported",values.Length);}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or InvalidDataException){Msg("ExportFail");}});}
@@ -242,3 +244,29 @@ public partial class BomDeskWindow:Window{
 
 
 
+
+ // Presentation only: never replace the repository's DeskProject objects or their equality.
+ internal sealed record ProjectIdentityHints(HashSet<string> DuplicateNames,HashSet<string> AmbiguousIds,bool ExactIdSearch=false){
+  internal static ProjectIdentityHints Empty=>new(new(StringComparer.Ordinal),new(StringComparer.Ordinal));
+  internal static ProjectIdentityHints From(DeskProject[] projects){
+   var valid=projects.Where(p=>p!=null&&p.Name!=null&&!string.IsNullOrWhiteSpace(p.Id)).ToArray();
+   var names=valid.GroupBy(p=>p.Name,StringComparer.Ordinal).Where(g=>g.Select(p=>p.Id).Distinct(StringComparer.Ordinal).Skip(1).Any()).SelectMany(g=>g).Select(p=>p.Id).ToHashSet(StringComparer.Ordinal);
+   var ambiguous=valid.GroupBy(p=>(p.Name,p.Revision,p.RowCount)).Where(g=>g.Select(p=>p.Id).Distinct(StringComparer.Ordinal).Skip(1).Any()).SelectMany(g=>g).Select(p=>p.Id).ToHashSet(StringComparer.Ordinal);
+   return new(names,ambiguous);
+  }
+ }
+ public sealed class ProjectIdentityConverter:IMultiValueConverter{
+  public object Convert(object[] values,Type targetType,object parameter,System.Globalization.CultureInfo culture){
+   var project=values[0] as DeskProject;var hints=values[1] as ProjectIdentityHints;var mode=parameter as string;
+   bool show=project!=null&&hints!=null&&(hints.ExactIdSearch||hints.AmbiguousIds.Contains(project.Id));
+   if(mode=="IdentityVisibility")return show?Visibility.Visible:Visibility.Collapsed;
+   if(mode=="OriginalVisibility")return show?Visibility.Collapsed:Visibility.Visible;
+   if(project==null)return "";
+   if(mode=="IdText")return UiText.Get("CollisionId")+": "+project.Id;
+   if(mode=="PreviewText")return (project.Name??"").Replace("\r\n"," ↵ ").Replace("\r"," ↵ ").Replace("\n"," ↵ ").Replace("\u0085"," ↵ ").Replace("\u2028"," ↵ ").Replace("\u2029"," ↵ ").Replace("\v"," ↵ ").Replace("\f"," ↵ ");
+   var name=project.Name??"";
+   if(show||hints?.DuplicateNames.Contains(project.Id)==true)name+=$" · R{project.Revision} · {project.RowCount}";
+   return show?name+" · "+UiText.Get("CollisionId")+": "+project.Id:name;
+  }
+  public object[] ConvertBack(object value,Type[] targetTypes,object parameter,System.Globalization.CultureInfo culture)=>throw new NotSupportedException();
+ }
