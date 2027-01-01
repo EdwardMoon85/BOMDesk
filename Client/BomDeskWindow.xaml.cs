@@ -3,7 +3,7 @@ namespace CertDesk.Client;
 public partial class BomDeskWindow:Window{
  // A successful write can precede list visibility. Retries are reads against this identity only.
  sealed record SavedReceipt(string Id,string Family,int Revision,string? Account,string? Scope);
- SavedReceipt? savedReceipt;
+ SavedReceipt? savedReceipt,displayedReceipt;
  readonly IDeskRepository api;EmbeddedDeskRepository? embedded=>api as EmbeddedDeskRepository;DeskSession? company;bool blocked,offline;readonly System.Windows.Threading.DispatcherTimer? monitor;readonly DraftRows rows=[];DeskProject[] list=[];DeskProject? selected;DeskSnapshot? doc;bool loading=true,editing,changed,working,isNew;string newName="",notice="Ready";object[] args=[];ICollectionView? view;DataGridTemplateColumn? kindCol;
  internal Task Last{get;private set;}=Task.CompletedTask;internal bool HasChanges=>changed;internal DeskSnapshot? CurrentDoc=>doc;
  internal Func<string,string,string?>? QaPrompt {get;set;} internal Func<bool,string?>? QaFile {get;set;}
@@ -56,7 +56,7 @@ public partial class BomDeskWindow:Window{
  async Task LoadProjects(string? id=null){if(company!=null)await VerifyRemoteSessionOnly();list=await api.Projects();loading=true;try{Projects.ItemsSource=list;ProjectSearch.Text="";selected=list.FirstOrDefault(x=>x.Id==id)??list.FirstOrDefault();Projects.SelectedItem=selected;}finally{loading=false;}isNew=false;if(selected!=null)await Open(selected.Id);else{doc=null;rows.Clear();History.ItemsSource=null;ToggleDraft(false);Msg("Available",0);}}
  async Task VerifyRemoteSessionOnly(){if(company==null)return;var x=await api.Session();if(x.Account!=company.Account)throw new DeskAccessException(401);company=x;offline=false;}
  async Task Open(string id){var snapshot=await api.Snapshot(id);ShowSnapshot(id,snapshot);}
- void ShowSnapshot(string id,DeskSnapshot snapshot){CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=null;Msg("Available",list.Length);Update();}
+ void ShowSnapshot(string id,DeskSnapshot snapshot){CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
  void ProjectFilter(object sender,TextChangedEventArgs e){if(loading)return;var q=ProjectSearch.Text.Trim();loading=true;try{Projects.ItemsSource=list.Where(x=>q==""||x.Name.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray();Projects.SelectedItem=selected;}finally{loading=false;}}
  void ProjectChanged(object sender,SelectionChangedEventArgs e){if(loading||Projects.SelectedItem is not DeskProject target||target==selected)return;if(editing||working){loading=true;Projects.SelectedItem=selected;loading=false;if(editing)Msg("DraftPending");return;}Dispatch(async()=>{await Open(target.Id);selected=target;});}
  void HistoryChanged(object sender,SelectionChangedEventArgs e){if(loading||working||editing||History.SelectedItem is not DeskHistory h||h.Id==doc?.Id)return;Dispatch(()=>Open(h.Id));}
@@ -66,7 +66,7 @@ public partial class BomDeskWindow:Window{
  void LangChanged(object sender,SelectionChangedEventArgs e){if(loading||Lang.SelectedItem is not ComboBoxItem item||item.Tag is not string code)return;EndCell();bool saved=UiText.Apply(code,true);LocalizeColumns();if(doc!=null){loading=true;History.Items.Refresh();loading=false;}if(!saved)Msg("ErrLang");if(reviewState!=null)RenderReview();Update();}
  string? Prompt(string label,string hint)=>QaPrompt==null?DeskDialogs.Prompt(this,label,hint):QaPrompt(label,hint);
  void NewClick(object s,RoutedEventArgs e){if(editing||working)return;var n=Prompt("NamePrompt","");if(string.IsNullOrWhiteSpace(n))return;BeginNew(n.Trim());}
- internal void BeginNew(string n){if(editing||n.Length is <1 or >120)return;savedReceipt=null;doc=null;isNew=true;newName=n;selected=null;loading=true;try{Projects.SelectedItem=null;History.ItemsSource=null;Find.Clear();KindFilter.SelectedIndex=0;ReplaceRows([]);}finally{loading=false;}ToggleDraft(true);AddPart(DraftPart.Blank());changed=true;Msg("EditHint");Update();}
+ internal void BeginNew(string n){if(editing||n.Length is <1 or >120)return;savedReceipt=displayedReceipt=null;doc=null;isNew=true;newName=n;selected=null;loading=true;try{Projects.SelectedItem=null;History.ItemsSource=null;Find.Clear();KindFilter.SelectedIndex=0;ReplaceRows([]);}finally{loading=false;}ToggleDraft(true);AddPart(DraftPart.Blank());changed=true;Msg("EditHint");Update();}
  void EditClick(object s,RoutedEventArgs e){if(blocked||offline||doc==null||doc.Archived||!doc.CanEdit||working)return;ToggleDraft(true);Msg("EditHint");}
  void AddClick(object s,RoutedEventArgs e){if(!editing||working)return;if(rows.Count>=BomImportLimits.MaxRows){Msg("Full");return;}EndCell();Find.Clear();KindFilter.SelectedIndex=0;var row=DraftPart.Blank();AddPart(row);changed=true;Sheet.SelectedItem=row;Sheet.ScrollIntoView(row);Msg("AddHint");Update();}
  void DeleteClick(object s,RoutedEventArgs e){if(!editing||working)return;EndCell();var items=Sheet.SelectedItems.Cast<DraftPart>().ToArray();if(items.Length==0){Msg("PickRows");return;}foreach(var i in items)rows.Remove(i);changed=true;Msg("RowsDeleted",items.Length);Update();}
@@ -78,7 +78,10 @@ public partial class BomDeskWindow:Window{
  void SaveClick(object s,RoutedEventArgs e){if(!SaveBtn.IsEnabled||!editing||!changed||working)return;EndCell();if(rows.Count<1||rows.Count>BomImportLimits.MaxRows){Msg("Full");return;}if(rows.Any(r=>!Valid(r))){Msg("Invalid");return;}var reason=isNew?"":Prompt("Reason","ReasonHint");if(!isNew&&string.IsNullOrWhiteSpace(reason)){Msg("NoReason");return;}Dispatch(()=>Save(reason??""));}
  async Task Save(string reason){if(savedReceipt!=null)return;string id,family;int revision;if(isNew){var result=await api.Import(newName,DeskFiles.Csv(rows.Select(x=>x.Fields()),false),(n,c)=>DeskDialogs.Collision(this,n,c,keepDraft:true));if(!result.Created||result.Id==null){Msg("DraftNotSaved");return;}id=result.Id;family=id;revision=1;
   }else if(doc!=null){family=doc.Family;revision=doc.Revision+1;id=await api.Commit(doc,rows,reason);}else return;
-  savedReceipt=new(id,family,revision,company?.Account,company?.Scope);
+  await BeginReceiptRead(new(id,family,revision,company?.Account,company?.Scope));
+ }
+ async Task BeginReceiptRead(SavedReceipt ticket){
+  savedReceipt=ticket;displayedReceipt=null;
   // These rows have been persisted. Do not offer another Save while acknowledgement is refreshed.
   loading=true;try{CloseReview();isNew=editing=changed=false;doc=null;selected=null;list=[];Projects.ItemsSource=list;Projects.SelectedItem=null;History.ItemsSource=null;rows.Clear();}finally{loading=false;}
   Msg("SavedWaiting");Update();await ReadSavedReceipt();
@@ -90,16 +93,17 @@ public partial class BomDeskWindow:Window{
   // Repopulate for an explicit operator choice; never select a fallback on a readback.
   loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=null;Projects.SelectedItem=null;}finally{loading=false;}
   var targets=visible.Where(p=>p.Id==ticket.Id).Take(2).ToArray();
-  if(targets.Length!=1||targets[0].Revision!=ticket.Revision){Msg("SavedWaiting");return;}
+  if(targets.Length>1||(targets.Length==1&&targets[0].Revision!=ticket.Revision)){Msg("SavedWaiting");return;}
+  // Projects lists family heads only; the written revision may already be archived.
   var snapshot=await api.Snapshot(ticket.Id);
   if(snapshot==null||snapshot.Id!=ticket.Id||snapshot.Family!=ticket.Family||snapshot.Revision!=ticket.Revision||
      snapshot.Rows==null||snapshot.History==null||snapshot.Rows.Any(r=>r==null)||
      snapshot.History.Any(h=>h==null)||snapshot.History.Count(h=>h.Id==ticket.Id)!=1||
      !snapshot.History.Any(h=>h.Id==ticket.Id&&h.Revision==ticket.Revision)){Msg("SavedWaiting");return;}
-  loading=true;try{selected=targets[0];Projects.SelectedItem=selected;}finally{loading=false;}
-  ShowSnapshot(ticket.Id,snapshot);Msg("SavedRev",ticket.Revision);
+  loading=true;try{selected=targets.SingleOrDefault();Projects.SelectedItem=selected;}finally{loading=false;}
+  ShowSnapshot(ticket.Id,snapshot);displayedReceipt=ticket;Msg("SavedRev",ticket.Revision);
  }
- void RefreshClick(object s,RoutedEventArgs e){if(blocked)return;if(savedReceipt!=null){Dispatch(ReadSavedReceipt);return;}if(editing){if(company!=null)Dispatch(async()=>{await VerifyRemote();if(doc?.Archived!=true)Msg("DraftPending");});else Msg("DraftPending");return;}Dispatch(()=>LoadProjects(selected?.Id));}
+ void RefreshClick(object s,RoutedEventArgs e){if(blocked)return;if(savedReceipt!=null){Dispatch(ReadSavedReceipt);return;}if(!editing&&displayedReceipt is {} shown&&doc?.Id==shown.Id){Dispatch(()=>BeginReceiptRead(shown));return;}if(editing){if(company!=null)Dispatch(async()=>{await VerifyRemote();if(doc?.Archived!=true)Msg("DraftPending");});else Msg("DraftPending");return;}Dispatch(()=>LoadProjects(selected?.Id));}
  void SampleClick(object s,RoutedEventArgs e){if(company!=null||editing||working)return;bool english=UiText.Code=="en";Dispatch(async()=>{string n=DemoBomLibrary.NameFor(english);var dup=list.FirstOrDefault(x=>x.Name==n);if(dup!=null){await LoadProjects(dup.Id);return;}var r=await api.Import(n,DemoBomLibrary.CsvFor(english),(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id!=null)await LoadProjects(r.Id);});}
  void ImportClick(object s,RoutedEventArgs e){if(editing||working)return;string? path;if(QaFile!=null)path=QaFile(false);else{var pick=new OpenFileDialog{Title=UiText.Get("PickFile"),Filter=UiText.Get("FileFilter"),Multiselect=false};path=pick.ShowDialog(this)==true?pick.FileName:null;}if(path==null)return;
  string? n=Prompt("NamePrompt",Path.GetFileNameWithoutExtension(path));if(string.IsNullOrWhiteSpace(n))return;Dispatch(async()=>{string text;try{text=await BomFileIntake.ReadAsync(new FileInfo(path));}catch(Exception ex)when(ex is IOException or FormatException or UnauthorizedAccessException){Msg("ImportFail");return;}var r=await api.Import(n.Trim(),text,(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id!=null){await LoadProjects(r.Id);Msg("NewCreated");}else Msg("ImportFail");});}
