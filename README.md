@@ -10,6 +10,12 @@ Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portab
 
 New in v0.1.9: Reverting an existing draft to its original values no longer prompts for an unnecessary revision. Cell and row cancellation restore their respective pre-edit values. Unchanged imported multiline text can be retained during another field edit; revision saves reject unverifiable original data while keeping the draft. Older revisions remain read-only when a recorded successor exists, even with gaps in historical revision numbers. Long item details and dialog titles can scroll while core actions remain reachable. [Previous preview (v0.1.8)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview).
 
+## The workspace
+
+<img alt="Actual BOMDesk v0.1.9 Windows dark workspace showing a fictional 18-part assembly BOM, saved R1 to R2 comparison, and the Base frame quantity changing from 1 to 3" src="docs/images/bomdesk-v019-workspace-dark.png" width="1280">
+
+*Actual v0.1.9-preview Windows x64 capture on fictional sample data:* 18 parts, 2 saved revisions, and 1 verified difference (FR-1001 quantity **1 → 3**). Dark is the initial theme for new preferences. [Earlier dark workspace (v0.1.1)](docs/images/bomdesk-r4-workspace-dark.png) · [Earlier light workspace (v0.1.1)](docs/images/bomdesk-r4-workspace-light.png); light mode remains available and valid saved preferences are honored.
+
 ## See it in action (45 seconds)
 
 Open the built-in sample BOM, edit the base-frame quantity, save R2 with a change reason, compare R1 → R2, and inspect a linked two-page PDF without changing the original file.
@@ -47,12 +53,6 @@ Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-563170c
 ```
 
 For v0.1.9-preview, the expected SHA-256 is `c25f37fce154cb20745cbd80f7e1a95222c64deb38cf03c73b1fb219dd08456f`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
-
-## The workspace
-
-<img alt="BOMDesk Windows dark workspace with an 18-part fictional assembly BOM, two saved revisions, four compared changes, search, and local database status" src="docs/images/bomdesk-r4-workspace-dark.png" width="1374">
-
-*Actual v0.1.1 Windows workspace on fictional sample data.* Dark is the initial theme for new preferences; [light mode](docs/images/bomdesk-r4-workspace-light.png) remains available and valid saved preferences are honored.
 
 ## What you can do
 
