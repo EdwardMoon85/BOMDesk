@@ -74,6 +74,8 @@
   "InlineReviewHeading":["개정 검토","Revision review"]
 ,
   "DuplicateDraftHint":["같은 이름의 BOM이 있습니다. 다른 이름으로 저장하거나 돌아가서 초안을 계속 편집하세요.","That name already exists. Save under another name or go back to keep editing your draft."],
+  "SavedWaiting":["저장은 완료됐지만 저장한 BOM을 아직 확인할 수 없습니다. 새로 고침으로 다시 확인하거나 목록에서 다른 BOM을 선택하세요.","Saved, but the saved BOM is not available to display. Refresh to retry or choose another BOM from the list."],
+  "SavedWaitingOffline":["BOM이 저장되었습니다. 연결이 복구되면 새로 고침으로 저장 결과를 확인하세요.","The BOM was saved. Refresh after reconnecting to view the saved revision."],
   "DraftNotSaved":["새 BOM을 저장하지 않았습니다. 입력한 행은 초안에 남아 있습니다.","No new BOM was saved. Your draft rows are still here."],
   "CompareNotProvided":["미제공","Not provided"],
   "CompareBlank":["빈 값","Blank"],
