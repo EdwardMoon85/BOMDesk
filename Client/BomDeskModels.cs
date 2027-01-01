@@ -6,8 +6,13 @@ internal sealed record DeskHistory(string Id,string Name,int Revision,string Par
 internal sealed record DeskSnapshot(string Id,string Name,string Family,int Revision,long Stamp,bool Archived,DeskHistory[] History,DeskRow[] Rows){public bool CanEdit{get;init;}=true;}
 internal sealed record DeskProject(string Id,string Name,int Revision,int RowCount){public override string ToString()=>Name;}
 internal sealed record CatalogRow(string Number,string Name,string Vendor,string Model,string Kind,string Revision,string Drawing){public override string ToString()=>$"{Number}   ·   {Name}   ·   {Vendor} / {Model}   ·   {Revision}";}
-internal sealed class DraftPart:INotifyPropertyChanged{
+internal sealed class DraftPart:INotifyPropertyChanged,IEditableObject{
  public string Id{get;}public long Version{get;}readonly string[] values;internal event Action? Modified;
+ static readonly string[] propertyNames=[nameof(Number),nameof(Name),nameof(Vendor),nameof(Model),nameof(Kind),nameof(Revision),nameof(Drawing),nameof(Quantity),nameof(Unit)];string[]? rowStart;
+ internal string CaptureCell(string property)=>values[Array.IndexOf(propertyNames,property)];internal void RestoreCell(string property,string previous)=>Set(Array.IndexOf(propertyNames,property),previous,property);
+ void IEditableObject.BeginEdit()=>rowStart??=(string[])values.Clone();
+ void IEditableObject.EndEdit()=>rowStart=null;
+ void IEditableObject.CancelEdit(){var original=rowStart;rowStart=null;if(original==null)return;int mask=0;for(int i=0;i<values.Length;i++)if(values[i]!=original[i])mask|=1<<i;if(mask==0)return;Array.Copy(original,values,values.Length);for(int i=0;i<values.Length;i++)if((mask&(1<<i))!=0)PropertyChanged?.Invoke(this,new(propertyNames[i]));Modified?.Invoke();}
  internal DraftPart(string id,long ver,DeskFields f){Id=id;Version=ver;values=f.Columns();}
  internal static DraftPart From(DeskRow r)=>new(r.Id,r.Version,r.Fields());
  internal DeskFields Fields()=>new(Number,Name,Vendor,Model,Kind,Revision,Drawing,Quantity,Unit);
