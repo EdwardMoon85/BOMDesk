@@ -4,21 +4,23 @@ New profiles start in English with the dark theme. Switch to Korean (한국어) 
 
 ## Local use
 
-### Run the portable v0.1.9-preview
+### Run the portable v0.1.10-preview
 
-1. Download the [Windows x64 ZIP](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.9-preview/BOMDesk-Windows-x64-FrameworkDependent-563170c3-v0.1.9-preview.zip) and install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or plain .NET Runtime.
+1. Download the [Windows x64 ZIP](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.10-preview/BOMDesk-Windows-x64-FrameworkDependent-7b64e26b-v0.1.10-preview.zip) and install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed. Choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or plain .NET Runtime.
 2. Choose **Extract all** in File Explorer to a fixed local folder and run `CertDesk.Client.exe`. Keep the application files together.
 3. In a confirmed empty workspace, choose **Open sample BOM** in the center. The same action remains in **Tools** on the left. A fresh example contains 18 fictional parts in R1. If the current-language sample already exists, it opens without resetting it. If readback is pending after creation, choose **Refresh**. Switching the interface language may create a separate sample.
 4. Choose **Edit BOM**, change the **Base frame** (FR-1001) quantity from 1 to 2 in the fresh sample, choose **Save revision**, enter a **Change reason** in the prompt, then choose **OK**.
 5. Choose **Review changes** for R1 → R2 in the fresh example. R1 stays intact; for an existing sample, compare the newly saved revision with the preceding one.
 
-Ordinary local use needs no server, account or Internet after setup. The runtime and optional company server are not bundled. This is an unsigned portable preview, not an installer; follow Windows and workplace security policies and do not bypass warnings or protections. Check the ZIP's SHA-256 against the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview); the checksum verifies file integrity, not a digital signature. Developers building the client from source can instead follow [BUILD.md](BUILD.md).
+Ordinary local use needs no server, account or Internet after setup. The runtime and optional company server are not bundled. This is an unsigned portable preview, not an installer; follow Windows and workplace security policies and do not bypass warnings or protections. Check the ZIP's SHA-256 against the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.10-preview); the checksum verifies file integrity, not a digital signature. Developers building the client from source can instead follow [BUILD.md](BUILD.md).
 
 ### Upgrading
 
 The new preview opens the existing per-user local database. Create a verified database backup before upgrading, and retain original drawing files separately. Returning to an earlier executable is not a database rollback.
 
 v0.1.4 improved catalog search on current revisions and Local Notes review status, and added guards for incompatible revision/source-drawing schema objects before backup publication or migration. v0.1.5 retains these checks and avoids repeated migration backups when reopening valid databases with mixed-case optional table names. Genuine older compatible databases still migrate as required. Preserve the original database if an incompatibility is reported. The current preview retains those checks. It also verifies retained original saved data before creating a new revision. Unchanged imported multiline text may be retained when another field is edited, if the original row can be verified exactly. New or edited values still follow existing validation. If the save says the original BOM data could not be verified, your draft is kept. Preserve the original database and check a known-good backup; do not overwrite it or attempt to force a save. Compact backup actions and Close stay reachable while the explanation scrolls; the shortened database path displays its full value on hover. No-op Local Notes changes do not write a new row version. A stale catalog search failure cannot replace the status of a newer result.
+
+The current preview also checks the saved local rows and fields used when exporting a BOM or comparing saved revisions. If the source cannot be verified, no misleading output is generated; preserve the original database and check a known-good backup. Invalid worksheet row/cell addresses are rejected instead of being interpreted as incorrect parts. Local Notes verify the original notes before replacing them; a rejected save preserves the entered edits and does not itself change the row or original drawing record.
 
 ### Local workspace
 
