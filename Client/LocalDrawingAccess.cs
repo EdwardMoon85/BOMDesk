@@ -66,9 +66,15 @@ internal sealed class LocalDrawingAccess:IDisposable {
   ((attributes&0x80)==0||attributes==0x80);
  // RECALL_ON_OPEN is documented only in directory enumeration classes (its numeric value also denotes EA in other contexts).
  // Check the exact non-root name in its directory before metadata open; the same bit from a handle is conservatively rejected.
- static void CheckEntry(string path,bool directory){
+ internal sealed class InitialPathMissing:IOException{}
+ static void CheckEntry(string path,bool directory,bool initialLookup=false){
   if(path.Length==3&&directory)return; // volume root has no parent directory entry; its metadata handle is still checked.
-  var find=FindFirstFileW(path,out var info);if(find==new IntPtr(-1)||find==IntPtr.Zero)throw new IOException("Drawing directory entry is inaccessible.");
+  var find=FindFirstFileW(path,out var info);int error=Marshal.GetLastPInvokeError();
+  if(find==new IntPtr(-1)||find==IntPtr.Zero){
+   // Only the first metadata lookup may report absence. A later changed/inaccessible entry remains a generic safety failure.
+   if(initialLookup&&error is 2 or 3)throw new InitialPathMissing();
+   throw new IOException("Drawing directory entry is inaccessible.");
+  }
   try{
    if(!OrdinaryAttributes(info.Attributes,directory)||!String.Equals(info.Name,Path.GetFileName(path),StringComparison.OrdinalIgnoreCase))
     throw new IOException("Drawing directory entry is not ordinary local data.");
@@ -84,7 +90,7 @@ internal sealed class LocalDrawingAccess:IDisposable {
   return new(id.Volume,id.IndexLow,id.IndexHigh,info.Volume,info.IndexLow,info.IndexHigh,info.Attributes,((ulong)info.HighSize<<32)|info.LowSize);
  }
  static SafeFileHandle OpenMetadata(string path,bool directory,out FileProof proof){
-  CheckEntry(path,directory);
+  CheckEntry(path,directory,initialLookup:true);
   var h=CreateFileW(path,ReadAttributes,directory?FileShareRead|FileShareWrite:FileShareRead,IntPtr.Zero,OpenExisting,OpenNoRecall|OpenReparsePoint|(directory?BackupSemantics:0),IntPtr.Zero);
   try{proof=CheckHandle(h,path,directory);return h;}catch{h.Dispose();throw;}
  }
