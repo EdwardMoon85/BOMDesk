@@ -25,14 +25,37 @@ internal static class BomWorkspaceCore{
   return new(id,name,family,rev,stamp,hist.Count>rev,hist.ToArray(),rows.ToArray());
  }
  static bool ValidText(string? v,int len)=>v!=null&&v.Length<=len&&!v.Any(char.IsControl);
- static Fields Normalize(Fields f){
+ static Fields Normalize(Fields f,Fields? retained,out bool retainedLineBreak){
+  retainedLineBreak=false;
   var a=new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit};
-  if(a.Any(v=>!ValidText(v,BomImportLimits.MaxCellChars)))throw new ArgumentException("각 값은 1,000자 이하의 텍스트여야 합니다.");
-  a=a.Select(x=>x.Trim()).ToArray();if(a[0]==""||a[1]==""||a[4] is not("구매품" or "제작품"))throw new ArgumentException("품번·품명 및 구분(구매품/제작품)을 확인하세요.");
+  // A stored source field may retain an existing ordinary line break only after exact raw row verification.
+  // New or changed text follows the original validation; source identity/version is checked by Save.
+  var original=retained==null?null:new[]{retained.Number,retained.Name,retained.Vendor,retained.Model,retained.Kind,retained.Revision,retained.Drawing,retained.Quantity,retained.Unit};
+  for(int i=0;i<a.Length;i++){
+   var v=a[i];
+   bool keep=original!=null&&(i is 0 or 1 or 2 or 3 or 5 or 6)&&v!=null&&String.Equals(v,original[i],StringComparison.Ordinal)&&v.Length<=BomImportLimits.MaxCellChars&&(v.Contains('\r')||v.Contains('\n'))&&!v.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n'));
+   if(keep){retainedLineBreak=true;continue;}
+   if(!ValidText(v,BomImportLimits.MaxCellChars))throw new ArgumentException("각 값은 1,000자 이하의 텍스트여야 합니다.");
+   a[i]=v!.Trim();
+  }
+  if(String.IsNullOrWhiteSpace(a[0])||String.IsNullOrWhiteSpace(a[1])||a[4] is not("구매품" or "제작품"))throw new ArgumentException("품번·품명 및 구분(구매품/제작품)을 확인하세요.");
   if(a[8].Length>32)throw new ArgumentException("단위는 32자 이하여야 합니다.");
   if(a[7]!=""){if(a[8]==""||!Regex.IsMatch(a[7],@"\A[0-9]{1,18}(?:\.[0-9]{1,6})?\z")||!decimal.TryParse(a[7],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var v))throw new ArgumentException("수량은 0 이상의 수(소수 6자리 이하)이며 단위도 필요합니다.");a[7]=v.ToString("0.######",CultureInfo.InvariantCulture);}
   return new(a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8]);
  }
+ // Db.Text decodes a zero-terminated UTF-8 pointer. Before granting the new line-break
+ // allowance, compare the full source snapshot against persisted bytes, including fields
+ // copied into the new revision other than the particular field needing the allowance.
+ static bool MatchesRawSourceRow(Db db,string project,Row row)=>db.Query(
+  "SELECT 1 FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id "+
+  "WHERE p.id=? AND p.project_id=? AND p.version=? AND "+
+  "CAST(p.number AS BLOB)=CAST(? AS BLOB) AND CAST(p.name AS BLOB)=CAST(? AS BLOB) AND "+
+  "CAST(p.vendor AS BLOB)=CAST(? AS BLOB) AND CAST(p.model AS BLOB)=CAST(? AS BLOB) AND "+
+  "CAST(p.kind AS BLOB)=CAST(? AS BLOB) AND CAST(p.revision AS BLOB)=CAST(? AS BLOB) AND "+
+  "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(? AS BLOB) AND "+
+  "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(? AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(? AS BLOB) AND "+
+  "CAST(COALESCE(q.issue,'') AS BLOB)=CAST(? AS BLOB)",
+  r=>r.Integer(0),row.Id,project,row.Version,row.Number,row.Name,row.Vendor,row.Model,row.Kind,row.Revision,row.Drawing,row.Quantity,row.Unit,row.QuantityIssue).Count==1;
  static StoreResult<RevisionCreated> Fail(int code,string msg)=>new(code,null,msg);
  internal static StoreResult<RevisionCreated> Save(string file,Func<Db,StorageActor?> resolve,string id,Func<Snapshot,Commit?> make){
   using var db=new Db(file,false,false);StoreResult<RevisionCreated> result=new(404,null);try{db.Transaction(()=>{
@@ -46,7 +69,9 @@ internal static class BomWorkspaceCore{
     if(!string.IsNullOrEmpty(item.Id)){if(!used.Add(item.Id)||!origin.TryGetValue(item.Id,out src)||src.Version!=item.ExpectedVersion){result=Fail(409,"행을 다시 확인하세요. 다른 BOM의 행이나 오래된 값은 저장하지 않습니다.");return;}}
     else if(item.ExpectedVersion!=0){result=Fail(400,"신규 행의 버전이 잘못됐습니다.");return;}
     // Preserve pre-existing unavailable/multiline inputs exactly when a row is untouched; edited cells are validated.
-    var f=src!=null&&AsFields(src)==item.Fields?item.Fields:Normalize(item.Fields);canonical+=BomImportLimits.CanonicalRowChars(new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit});if(!BomImportLimits.Fits(canonical)){result=Fail(400,"BOM 텍스트 용량 한도를 초과하여 개정을 저장하지 않았습니다.");return;}all.Add((src,f));
+    var sourceFields=src==null?null:AsFields(src);bool retainedLineBreak=false;var f=sourceFields!=null&&sourceFields==item.Fields?item.Fields:Normalize(item.Fields,sourceFields,out retainedLineBreak);
+    if(retainedLineBreak&&(src==null||!MatchesRawSourceRow(db,id,src))){result=Fail(400,"기존 원본 행의 텍스트를 정확히 확인할 수 없습니다.");return;}
+    canonical+=BomImportLimits.CanonicalRowChars(new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit});if(!BomImportLimits.Fits(canonical)){result=Fail(400,"BOM 텍스트 용량 한도를 초과하여 개정을 저장하지 않았습니다.");return;}all.Add((src,f));
    }
    if(all.Count==s.Rows.Length&&all.Select((x,i)=>x.Source?.Id==s.Rows[i].Id&&x.F==AsFields(s.Rows[i])).All(v=>v)){result=Fail(400,"저장할 변경이 없습니다.");return;}
    string newid=Guid.NewGuid().ToString("N"),now=Time();int next=s.Revision+1;
