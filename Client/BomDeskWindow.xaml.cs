@@ -56,8 +56,20 @@ public partial class BomDeskWindow:Window{
  }
  public sealed record Option(string Value,string Label);
  sealed class KindLabel:IValueConverter{public object Convert(object v,Type t,object param,System.Globalization.CultureInfo culture)=>v?.ToString() switch{"구매품"=>UiText.Get("Bought"),"제작품"=>UiText.Get("Made"),_=>v?.ToString()??""};public object ConvertBack(object v,Type t,object param,System.Globalization.CultureInfo culture)=>Binding.DoNothing;}
+ // Retain live source updates, but let WPF own the exact cell undo token and its lifetime.
+ sealed record DraftCellToken(DraftPart Row,string Property,string Previous,object? FrameworkValue);
+ static object RememberCell(FrameworkElement editor,string property,Func<object> prepare){var row=editor.DataContext as DraftPart;var previous=row?.CaptureCell(property);var original=prepare();return row==null?original:new DraftCellToken(row,property,previous!,original);}
+ static object RestoreCell(FrameworkElement editor,object original){if(original is not DraftCellToken token)return original;if(ReferenceEquals(editor.DataContext,token.Row))token.Row.RestoreCell(token.Property,token.Previous);return token.FrameworkValue!;}
+ sealed class DraftTextColumn(string property):DataGridTextColumn{
+  protected override object PrepareCellForEdit(FrameworkElement editingElement,RoutedEventArgs editingEventArgs)=>RememberCell(editingElement,property,()=>base.PrepareCellForEdit(editingElement,editingEventArgs));
+  protected override void CancelCellEdit(FrameworkElement editingElement,object uneditedValue)=>base.CancelCellEdit(editingElement,RestoreCell(editingElement,uneditedValue));
+ }
+ sealed class DraftKindColumn:DataGridTemplateColumn{
+  protected override object PrepareCellForEdit(FrameworkElement editingElement,RoutedEventArgs editingEventArgs)=>RememberCell(editingElement,nameof(DraftPart.Kind),()=>base.PrepareCellForEdit(editingElement,editingEventArgs));
+  protected override void CancelCellEdit(FrameworkElement editingElement,object uneditedValue)=>base.CancelCellEdit(editingElement,RestoreCell(editingElement,uneditedValue));
+ }
  static readonly (string Key,string Prop,double Size)[] cols=[("RowNo","Number",112),("Name","Name",196),("Qty","Quantity",68),("Unit","Unit",54),("Maker","Vendor",160),("Model","Model",125),("Kind","Kind",108),("Rev","Revision",76),("Drawing","Drawing",135)];
- void DefineColumns(){foreach(var (key,prop,size) in cols){var bind=new Binding(prop){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged};DataGridColumn col;if(prop=="Kind"){kindCol=new DataGridTemplateColumn{SortMemberPath="Kind"};col=kindCol;}else col=new DataGridTextColumn{Binding=bind,ElementStyle=DeskStyles.CellText(prop)};col.Header=UiText.Get(key);col.Width=new DataGridLength(size);col.MinWidth=50;Sheet.Columns.Add(col);}LocalizeColumns();}
+ void DefineColumns(){foreach(var (key,prop,size) in cols){var bind=new Binding(prop){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged};DataGridColumn col;if(prop=="Kind"){kindCol=new DraftKindColumn{SortMemberPath="Kind"};col=kindCol;}else col=new DraftTextColumn(prop){Binding=bind,ElementStyle=DeskStyles.CellText(prop)};col.Header=UiText.Get(key);col.Width=new DataGridLength(size);col.MinWidth=50;Sheet.Columns.Add(col);}LocalizeColumns();}
  void LocalizeColumns(){for(int i=0;i<Sheet.Columns.Count;i++)Sheet.Columns[i].Header=UiText.Get(cols[i].Key);if(kindCol!=null){
  var options=new[]{new Option("구매품",UiText.Get("Bought")),new Option("제작품",UiText.Get("Made"))};
  var label=new FrameworkElementFactory(typeof(TextBlock));label.SetValue(FrameworkElement.MarginProperty,new Thickness(8,0,8,0));label.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);label.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Kind"){Converter=new KindLabel()});label.SetBinding(TextBlock.TextProperty,new Binding("Kind"){Converter=new KindLabel()});kindCol.CellTemplate=new DataTemplate{VisualTree=label};
