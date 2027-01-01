@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.5-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.5-preview/BOMDesk-Windows-x64-FrameworkDependent-46da2477-v0.1.5-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview)
+**[Download v0.1.8-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.8-preview/BOMDesk-Windows-x64-FrameworkDependent-be33d9bf-v0.1.8-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.5: avoids repeated migration backups for valid databases with mixed-case optional table names, provides specific import guidance for invalid UTF-8 CSV and formula-valued BOM headers, and clarifies missing or stale local drawing links. [Previous preview (v0.1.4)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview).
+New in v0.1.8: The confirmed-empty workspace now offers the sample directly; Refresh recovers an exact saved sample revision without creating another. Compact status and backup controls remain reachable. Unchanged Local Notes no longer invalidate drawing links; obsolete catalog search failures cannot override current results. Modern comparison reports localize generated metadata while retaining the original nine source fields. Saved-revision review verifies the recorded immediate parent, removes stale results after failed revalidation, and local file comparison gives filename-specific validation instead of a false result. Both saved and local-file comparisons now report successful completion and the actual difference count after a valid retry, while pending saved-receipt notices keep priority. [Previous preview (v0.1.5)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview).
 
 ## See it in action (45 seconds)
 
@@ -22,7 +22,7 @@ Actual v0.1.3-preview Windows interactions, assembled captured frames with Engli
 
 ## Revision comparison
 
-Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
+Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact. R1 has no previous revision; if the recorded previous revision cannot be verified, refresh and try again. Failed revalidation of the same BOM clears the stale comparison and its metrics.
 
 <img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
 
@@ -32,7 +32,7 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 1. Download the ZIP above. On Windows x64, install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed: choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or the plain .NET Runtime.
 2. In File Explorer, choose **Extract all** to a local folder and run `CertDesk.Client.exe` (BOMDesk's compatibility executable name). Keep the application files together rather than running inside the ZIP.
-3. In **Tools** on the left, choose **Open sample BOM**. A fresh copy contains 18 fictional parts in R1. If the sample for your current language already exists, it opens the existing BOM; it is not reset. Switching the interface language may create a separate sample.
+3. In a confirmed empty local workspace, choose **Open sample BOM** in the center; the same action remains in **Tools** on the left. A fresh copy contains 18 fictional parts in R1. If the current-language sample exists, it opens without resetting it. If readback is pending after creation, choose **Refresh**. Switching the interface language may create a separate sample.
 4. Choose **Edit BOM**, change the **Base frame** (FR-1001) quantity from 1 to 2 in the fresh sample, choose **Save revision**, enter a **Change reason** in the prompt, and choose **OK**. This creates R2 without changing R1.
 5. Choose **Review changes** to inspect R1 → R2 in the fresh sample, including the exact quantity before and after. For an existing sample, the newly saved revision is compared with its immediate predecessor.
 
@@ -43,10 +43,10 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-46da2477-v0.1.5-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-be33d9bf-v0.1.8-preview.zip"
 ```
 
-For v0.1.5-preview, the expected SHA-256 is `47f3fd7a2f7ae150ef39c371ffac2dc0a62f8304913e1795774567bc38d02b62`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.8-preview, the expected SHA-256 is `f71265918fefebbfd5883e86161bae76c8ae5b7d3717077a7f6dc14ee755f282`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
@@ -58,7 +58,7 @@ For v0.1.5-preview, the expected SHA-256 is `47f3fd7a2f7ae150ef39c371ffac2dc0a62
 
 - **Manage BOMs:** create, import, search and edit equipment or project BOMs, with a reusable item catalog.
 - **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit.
-- **Compare changes:** review the selected saved revision against its immediate predecessor inside the main workspace; filter the real change groups, search both revisions, and inspect exact before/after values. In local file comparisons, omitted optional fields are distinguished from explicit blank cells. Open the separate comparison report or compare two local files when needed.
+- **Compare changes:** review the selected saved revision against its immediate predecessor inside the main workspace; filter the real change groups, search both revisions, and inspect exact before/after values. In local file comparisons, omitted optional fields are distinguished from explicit blank cells. Open the separate comparison report or compare two local files when needed. If a selected local BOM file has invalid structure, UTF-8 or formula headers, the notice names that file and explains what to correct; a previously verified saved-revision comparison stays intact. On a successful local file comparison, the status reports the actual difference count without replacing the selected saved-revision comparison or its metrics. **Export comparison** writes the complete comparison, including unchanged groups, into a separate 16-column report. Generated report captions follow the selected language; source values are not translated.
 - **Exchange CSV and XLSX:** import UTF-8 CSV or macro-free XLSX with English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language. CSV/XLSX are for nine-field BOM exchange, not complete database backup; see [file format and repeated rows](docs/FILE-FORMAT.md).
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
 - **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
