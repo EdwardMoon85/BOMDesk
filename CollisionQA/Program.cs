@@ -199,6 +199,7 @@ class Program
         NotesRawIntegrityQa.Run(typeof(BomDeskWindow).Assembly,args[0],Check);
         XlsxCoordinateQa.RunNoticeContract(typeof(BomDeskWindow).Assembly,Check);
         ReservedMarkerQa.Run(typeof(BomDeskWindow).Assembly,args[0],Check);
+        MultilineStorageQa.RunCatalogProjection(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }

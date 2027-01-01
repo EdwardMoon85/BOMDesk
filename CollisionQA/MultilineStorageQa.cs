@@ -546,4 +546,93 @@ internal static class MultilineStorageQa
                 "source notice: normal revision201 has no source mismatch code and preserves exact R1/R2");
         }
     }
+    // Actual selected catalog projection contract, generated SQLite sources only.
+    // A selected raw mismatch rejects the whole result, not unrelated/archived rows.
+    static object? CatalogRead(Fixture fixture,string term)=>
+        Call(T("BomWorkspaceCore"),null,"FindCatalog",fixture.File,fixture.Auth,term);
+    static string[][] CatalogFields(object? result)=>
+        Value(result) is Array rows?rows.Cast<object>().Select(row=>Names.Take(7).Select(name=>Text(row,name)).ToArray()).ToArray():[];
+    static bool CatalogTypedRejected(Fixture fixture,string term)
+    {
+        string before=Sha(fixture.File);var result=CatalogRead(fixture,term);
+        return Status(result)==400&&Value(result)==null&&Text(result,"ErrorCode")=="BOM_SOURCE_RAW_MISMATCH"&&Sha(fixture.File)==before;
+    }
+    static bool CatalogExact(Fixture fixture,string term,IEnumerable<string[]> wanted)
+    {
+        string before=Sha(fixture.File);var result=CatalogRead(fixture,term);
+        var actual=CatalogFields(result).Select(row=>string.Join("\0",row));
+        return Status(result)==200&&Value(result)!=null&&Text(result,"ErrorCode")==""&&
+            actual.SequenceEqual(wanted.Select(row=>string.Join("\0",row)))&&Sha(fixture.File)==before;
+    }
+    static string[][] CatalogWanted(Fixture fixture)=>Rows(fixture.Snapshot)
+        .OrderBy(row=>Text(row,"Number"),StringComparer.Ordinal).Select(row=>Fields(row).Take(7).ToArray()).ToArray();
+
+    internal static void RunCatalogProjection(string freshSettingsRoot,Action<bool,string> check)
+    {
+        string root=Path.Combine(freshSettingsRoot,"catalog-projection-fixtures");
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||File.Exists(root)||Directory.Exists(root))
+            throw new IOException("Generated catalog projection fixture root is not fresh.");
+        Directory.CreateDirectory(root);
+        const string nameRaw="SELECT hex(name) FROM parts WHERE id=?";
+        const string vendorRaw="SELECT hex(vendor) FROM parts WHERE id=?";
+        const string drawingRaw="SELECT hex(COALESCE(src.drawing,p.drawing)) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE p.id=?";
+        {
+            var one=Changed(Changed(Ordinary("P001"),1,"Fictional Unicode 한글 \uFFFD"),3,"");
+            var f=MakeRows(root,"valid",[Ordinary("P002"),one]);
+            string id=Text(Rows(f.Snapshot).Single(row=>Text(row,"Number")=="P001"),"Id");
+            Sql(f,"INSERT OR REPLACE INTO bom_source_drawing(part_id,drawing) VALUES(?,?)",id,"Fictional effective 도면");
+            f=Reload(f);var wanted=CatalogWanted(f);
+            Require(wanted.Length==2&&wanted[0][0]=="P001"&&wanted[0][1].Contains("\uFFFD")&&wanted[0][3]==""&&wanted[0][6]=="Fictional effective 도면","actual valid Unicode, optional field and effective drawing");
+            check(CatalogExact(f,"P00",wanted),"catalog projection: valid ordered seven fields, Unicode and effective drawing unchanged");
+        }
+        {
+            var f=Make(root,"hidden-name",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);
+            var decoded=Reload(f);string raw=Hex(f,nameRaw,id);
+            Require(raw!=RawHex(Text(Rows(decoded.Snapshot)[0],"Name")),"actual selected Name raw mismatch");
+            check(CatalogTypedRejected(f,"P00")&&Hex(f,nameRaw,id)==raw,"catalog projection: selected hidden Name rejects entire mixed result with exact code, source unchanged");
+        }
+        {
+            var f=Make(root,"invalid-utf8-vendor",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET vendor=CAST(X'56697369626C65FF74657874' AS TEXT) WHERE id=?",id);
+            var decoded=Reload(f);string raw=Hex(f,vendorRaw,id);
+            Require(raw!=RawHex(Text(Rows(decoded.Snapshot)[0],"Vendor")),"actual selected invalid UTF-8 Vendor mismatch");
+            check(CatalogTypedRejected(f,"P001")&&Hex(f,vendorRaw,id)==raw,"catalog projection: selected invalid UTF-8 Vendor rejects exact source code, bytes unchanged");
+        }
+        {
+            var f=Make(root,"hidden-effective-drawing",Ordinary());string id=FirstId(f);
+            Sql(f,"INSERT OR REPLACE INTO bom_source_drawing(part_id,drawing) VALUES(?,? || char(0) || 'suffix')",id,"Visible drawing");
+            var decoded=Reload(f);string raw=Hex(f,drawingRaw,id);
+            Require(raw!=RawHex(Text(Rows(decoded.Snapshot)[0],"Drawing")),"actual selected effective drawing mismatch");
+            check(CatalogTypedRejected(f,"P001")&&Hex(f,drawingRaw,id)==raw,"catalog projection: selected effective drawing overlay rejected without changing original bytes");
+        }
+        string[][] many=Enumerable.Range(1,101).Select(i=>Ordinary("P"+i.ToString("D3",System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        {
+            var f=MakeRows(root,"second-batch",many);var selected=Rows(f.Snapshot).Single(row=>Text(row,"Number")=="P065");string id=Text(selected,"Id");
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);var decoded=Reload(f);string raw=Hex(f,nameRaw,id);
+            Require(raw!=RawHex(Text(Rows(decoded.Snapshot).Single(row=>Text(row,"Number")=="P065"),"Name")),"actual selected 65th raw mismatch");
+            check(CatalogTypedRejected(f,"P")&&Hex(f,nameRaw,id)==raw,"catalog projection: malformed selected row65 rejects complete result across second batch");
+        }
+        {
+            var f=MakeRows(root,"outside-limit",many);string id=Text(Rows(f.Snapshot).Single(row=>Text(row,"Number")=="P101"),"Id");
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);string raw=Hex(f,nameRaw,id);
+            Require(raw!=RawHex(Text(Rows(f.Snapshot).Single(row=>Text(row,"Number")=="P101"),"Name")),"actual malformed 101st source");
+            var wanted=CatalogWanted(f).Take(100).ToArray();Require(wanted.Last()[0]=="P100","exact expected catalog limit ordering");
+            check(CatalogExact(f,"P",wanted)&&Hex(f,nameRaw,id)==raw,"catalog projection: unselected malformed row101 does not change valid exact first100");
+            check(CatalogTypedRejected(f,"P101")&&Hex(f,nameRaw,id)==raw,"catalog projection: explicitly selecting malformed row101 rejects exact source code");
+        }
+        {
+            var old=Make(root,"archived-source",Ordinary());var current=Advance(old,"3",2);
+            string id=FirstId(old);Sql(old,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);var decoded=Reload(old);string raw=Hex(old,nameRaw,id);
+            Require(Equals(Prop(decoded.Snapshot,"Archived"),true)&&raw!=RawHex(Text(Rows(decoded.Snapshot)[0],"Name")),"actual archived malformed raw source");
+            var wanted=CatalogWanted(current).Where(row=>row[0]=="P001");
+            check(CatalogExact(current,"P001",wanted)&&Hex(old,nameRaw,id)==raw,"catalog projection: malformed archived source remains excluded, exact current revision usable");
+        }
+        {
+            var f=Make(root,"ordinary-controls",Ordinary());string before=Sha(f.File);var invalid=CatalogRead(f," ");
+            check(Status(invalid)==400&&Value(invalid)==null&&Text(invalid,"ErrorCode")==""&&Sha(f.File)==before,
+                "catalog projection: ordinary invalid search remains generic400 without source token");
+            check(CatalogExact(f,"NO-FICTIONAL-MATCH",Array.Empty<string[]>()),"catalog projection: no matches remains exact empty result without unrelated refusal");
+        }
+    }
 }
