@@ -4,7 +4,7 @@ namespace CertDesk.Client;
 internal sealed record ExistingBom(string Id,string Name,string Created){public override string ToString()=>Name+" · "+Created+" · "+Id;}
 internal sealed record ImportCollision(string Code,ExistingBom[] Projects,bool More);
 internal sealed record ImportDecision(string? OpenId,string? NewName);
-internal sealed record ImportOutcome(string? Id,bool Created,string Message);
+internal sealed record ImportOutcome(string? Id,bool Created,string Message){internal bool Cancelled {get;init;}}
 internal sealed class ReimportChoice:Window {
  internal readonly ListBox Existing=new(){MinHeight=65,MaxHeight=130};internal readonly TextBox NewName=new();internal readonly Button Open=new(){Content=global::CertDesk.Client.UiText.Get("Linked.171"),IsEnabled=false},Independent=new(){Content=global::CertDesk.Client.UiText.Get("Linked.089"),IsEnabled=false},CancelChoice=new(){Content=global::CertDesk.Client.UiText.Get("Linked.268"),IsCancel=true,IsDefault=true};
  internal ImportDecision? Decision;internal ReimportChoice(string project,ImportCollision collision){
@@ -37,7 +37,7 @@ internal static class GuardedBomImport{
   if(r.Status==404)return new(null,false,"프로젝트 등록 기능을 찾지 못했습니다. 자동으로 다른 저장소에 등록하지 않았습니다.");
   if(r.Status!=409)return new(null,false,"BOM 등록 실패 ("+r.Status+") "+(r.Message==null?"입력 자료를 확인하세요.":r.Message[..Math.Min(r.Message.Length,160)]));
   var collision=r.Collision;if(collision?.Code!="PROJECT_NAME_EXISTS"||collision.Projects==null||collision.Projects.Length is <1 or >30||collision.Projects.Any(x=>x==null||x.Name!=name||!Guid.TryParseExact(x.Id,"N",out _)))return new(null,false,"기존 프로젝트를 확인하지 못해 등록하지 않았습니다.");
-  var decision=decide(name,collision);if(decision==null)return new(null,false,"BOM 등록을 취소했습니다.");
+  var decision=decide(name,collision);if(decision==null)return new ImportOutcome(null,false,"BOM 등록을 취소했습니다."){Cancelled=true};
   if(decision.OpenId!=null&&decision.NewName==null&&collision.Projects.Any(x=>x.Id==decision.OpenId))return new(decision.OpenId,false,"기존 프로젝트를 열었습니다. 새 데이터로 덮어쓰지 않았습니다.");
   var alias=decision.NewName?.Trim();if(decision.OpenId!=null||string.IsNullOrEmpty(alias)||alias.Length>BomImportLimits.MaxProjectNameChars||alias==name)return new(null,false,"다른 새 프로젝트 이름이 필요합니다.");name=alias;
  }

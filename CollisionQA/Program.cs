@@ -9,6 +9,7 @@ public class FakeDesk : DispatchProxy
 {
     public string Name = "Demo Assembly";
     public bool Created;
+    public bool FileImport, Cancelled;
     public bool RevisionMode; public int Commits;
     public string ListMode="visible"; public string SnapshotMode="valid";
     public string? Returned;
@@ -29,12 +30,14 @@ public class FakeDesk : DispatchProxy
         {
             case "Import":
                 Imports++; if (!Equals(args![0],Name) || !(args[1] as string ?? "").Contains("typed row 0015")) throw new InvalidDataException("unexpected submitted draft");
-                value=C("ImportOutcome",Returned,Created,"");break;
+                value=C("ImportOutcome",Returned,Created,"");
+                if(FileImport && Cancelled)value.GetType().GetProperty("Cancelled",B)!.SetValue(value,true);break;
             case "Commit":
                 Commits++; if(!RevisionMode)throw new InvalidOperationException("unexpected commit");value=New;break;
             case "Projects":
                 ProjectLists++;
                 if(ListMode=="fail")throw new IOException("synthetic list read failure");
+                if(ListMode=="latest-only"){value=A("DeskProject",C("DeskProject",New,Name,2,1));break;}
                 if(ListMode=="successor"){value=A("DeskProject",C("DeskProject",Successor,Name,3,1));break;}
                 if(ListMode=="mismatched-revision"){value=A("DeskProject",C("DeskProject",New,Name,5,1));break;}
                 if(ListMode=="missing"){value=A("DeskProject",C("DeskProject",Other,"Other BOM",1,1));break;}
@@ -146,6 +149,46 @@ class Program
             Check(doc!=null&&Equals(Prop(doc,"Id"),FakeDesk.New)&&repo.Commits==1,"delayed R2 snapshot recovers with R3-only list");
         }
         ArchivedSqliteQa.Run(args[0],Check);
+        // A real file read may queue the remainder of the Click handler on the WPF dispatcher.
+        // Do not block that dispatcher while waiting for the import or its read-only refresh.
+        static void AwaitClick(Window w,string button){
+            ((Button)w.FindName(button)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var run=(Task)Prop(w,"Last")!;if(!run.IsCompleted){
+                var frame=new System.Windows.Threading.DispatcherFrame();
+                var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};
+                timer.Tick+=(_,_)=>frame.Continue=false;
+                _=run.ContinueWith(_=>w.Dispatcher.BeginInvoke(new Action(()=>frame.Continue=false)),TaskScheduler.Default);
+                timer.Start();try{System.Windows.Threading.Dispatcher.PushFrame(frame);}finally{timer.Stop();}
+                if(!run.IsCompleted)throw new TimeoutException("Import event did not complete.");
+            }
+            run.GetAwaiter().GetResult();
+        }
+        Directory.CreateDirectory(args[0]);
+        string fixture=Path.Combine(args[0],"synthetic-file-import.csv");
+        using(var fs=new FileStream(fixture,FileMode.CreateNew,FileAccess.Write))using(var sw=new StreamWriter(fs))sw.WriteLine("0015,typed row 0015");
+        foreach(var scenario in new[]{"created","existing","existing-historical","cancel","failure","wrong-snapshot","created-delayed"}){
+            var instance=DispatchProxy.Create(iface,typeof(FakeDesk));var repo=(FakeDesk)instance;
+            repo.FileImport=true;repo.Created=scenario.StartsWith("created");repo.Cancelled=scenario=="cancel";
+            repo.Returned=scenario switch{"cancel" or "failure"=>null,"existing-historical"=>FakeDesk.Other,_=>FakeDesk.New};
+            if(scenario=="existing-historical"){repo.RevisionMode=true;repo.ListMode="latest-only";}
+            if(scenario=="wrong-snapshot")repo.SnapshotMode="wrong";
+            if(scenario=="created-delayed"){repo.ListMode="missing";repo.SnapshotMode="fail";}
+            var w=(Window)t.GetConstructors(FakeDesk.B).Single(c=>c.GetParameters() is [{ParameterType:var q},_]&&q==iface).Invoke([instance,null]);
+            t.GetProperty("QaFile",FakeDesk.B)!.SetValue(w,new Func<bool,string?>(_=>fixture));
+            t.GetProperty("QaPrompt",FakeDesk.B)!.SetValue(w,new Func<string,string,string?>((_,_)=>repo.Name));
+            AwaitClick(w,"ImportBtn");
+            string expected=scenario switch{"created"=>"NewCreated","existing" or "existing-historical"=>"ImportOpenedExisting","cancel"=>"ImportCancelled","failure"=>"ImportFail","wrong-snapshot"=>"ImportNotOpened",_=>"SavedWaiting"};
+            Check(Equals(Field(w,"notice"),expected),scenario+": precise file import notice");
+            var doc=Prop(w,"CurrentDoc");
+            Check(scenario is "created" or "existing" or "existing-historical" ? doc!=null&&Equals(Prop(doc,"Id"),repo.Returned):doc==null,scenario+": only the chosen BOM may be shown");
+            Check(repo.Imports==1 && repo.Commits==0 && (scenario is not ("cancel" or "failure") || (repo.ProjectLists==0 && repo.Snapshots.Count==0)),scenario+": one import with no cancellation/error navigation");
+            if(scenario=="created-delayed"){
+                repo.Created=false;repo.Cancelled=true;repo.Returned=null;AwaitClick(w,"ImportBtn");
+                Check(repo.Imports==2&&Field(w,"savedReceipt")!=null&&Equals(Field(w,"notice"),"ImportCancelled"),"cancelled second import keeps prior read-only receipt");
+                repo.ListMode="visible";repo.SnapshotMode="valid";AwaitClick(w,"RefreshBtn");doc=Prop(w,"CurrentDoc");
+                Check(repo.Imports==2&&doc!=null&&Equals(Prop(doc,"Id"),FakeDesk.New)&&Equals(Field(w,"notice"),"NewCreated"),"import readback: refresh opens only the written BOM without importing again");
+            }
+        }
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
