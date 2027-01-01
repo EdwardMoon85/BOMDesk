@@ -12,3 +12,5 @@ Pass a fresh, absolute path that does not exist. Existing files or directories a
 Readback checks cover delayed lists, duplicate identities, list/snapshot failures, an unexpected snapshot identity, manual selection and a later refresh. They verify that a refresh never resubmits the write.
 
 Revision readback also covers a second operator saving R3 before the first operator refreshes R2. R2 remains readable but archived: only its exact ID is shown; refresh never silently selects R3 or repeats the write.
+
+File-import tests read a generated CSV in the fresh settings folder. They dispatch the actual Import button for new, existing, historical, cancelled, failed, mismatched and delayed results. No existing files are opened.

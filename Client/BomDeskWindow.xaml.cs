@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;using System.ComponentModel;using System.IO
 namespace CertDesk.Client;
 public partial class BomDeskWindow:Window{
  // A successful write can precede list visibility. Retries are reads against this identity only.
- sealed record SavedReceipt(string Id,string Family,int Revision,string? Account,string? Scope);
+ sealed record SavedReceipt(string Id,string Family,int Revision,string? Account,string? Scope,string Notice="SavedRev");
  SavedReceipt? savedReceipt,displayedReceipt;
  readonly IDeskRepository api;EmbeddedDeskRepository? embedded=>api as EmbeddedDeskRepository;DeskSession? company;bool blocked,offline;readonly System.Windows.Threading.DispatcherTimer? monitor;readonly DraftRows rows=[];DeskProject[] list=[];DeskProject? selected;DeskSnapshot? doc;bool loading=true,editing,changed,working,isNew;string newName="",notice="Ready";object[] args=[];ICollectionView? view;DataGridTemplateColumn? kindCol;
  internal Task Last{get;private set;}=Task.CompletedTask;internal bool HasChanges=>changed;internal DeskSnapshot? CurrentDoc=>doc;
@@ -36,7 +36,7 @@ public partial class BomDeskWindow:Window{
  var label=new FrameworkElementFactory(typeof(TextBlock));label.SetValue(FrameworkElement.MarginProperty,new Thickness(8,0,8,0));label.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);label.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Kind"){Converter=new KindLabel()});label.SetBinding(TextBlock.TextProperty,new Binding("Kind"){Converter=new KindLabel()});kindCol.CellTemplate=new DataTemplate{VisualTree=label};
  var edit=new FrameworkElementFactory(typeof(ComboBox));edit.SetValue(ItemsControl.ItemsSourceProperty,options);edit.SetValue(ItemsControl.DisplayMemberPathProperty,"Label");edit.SetValue(System.Windows.Controls.Primitives.Selector.SelectedValuePathProperty,"Value");edit.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty,new Binding("Kind"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});kindCol.CellEditingTemplate=new DataTemplate{VisualTree=edit};
  }}
- void Msg(string key,params object[] a){if(savedReceipt!=null&&!blocked){key=offline?"SavedWaitingOffline":"SavedWaiting";a=[];}notice=key;args=a;Notice.Text=UiText.F(key,a);}
+ void Msg(string key,params object[] a){if(savedReceipt!=null&&!blocked&&key is not ("ImportCancelled" or "ImportFail" or "ImportNotOpened")){key=offline?"SavedWaitingOffline":"SavedWaiting";a=[];}notice=key;args=a;Notice.Text=UiText.F(key,a);}
  async Task Gate(Func<Task> action){if(working)return;working=true;Update();try{await action();}catch(DeskAccessException){LockRemote();}catch(HttpRequestException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(TaskCanceledException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(UnauthorizedAccessException){Msg("Allowed");}catch(InvalidDataException){Msg("Invalid");}catch(IOException e){Msg(e.Message=="CONFLICT"?"Conflict":e.Message=="INVALID"?"InvalidSave":"Unknown");}catch(InvalidOperationException){Msg("Unknown");}finally{working=false;Update();}}
  void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
  async Task VerifyRemote(){if(company==null)return;var s=await api.Session();if(!String.Equals(s.Account,company.Account,StringComparison.Ordinal))throw new DeskAccessException(401);company=s;
@@ -96,17 +96,32 @@ public partial class BomDeskWindow:Window{
   if(targets.Length>1||(targets.Length==1&&targets[0].Revision!=ticket.Revision)){Msg("SavedWaiting");return;}
   // Projects lists family heads only; the written revision may already be archived.
   var snapshot=await api.Snapshot(ticket.Id);
-  if(snapshot==null||snapshot.Id!=ticket.Id||snapshot.Family!=ticket.Family||snapshot.Revision!=ticket.Revision||
-     snapshot.Rows==null||snapshot.History==null||snapshot.Rows.Any(r=>r==null)||
-     snapshot.History.Any(h=>h==null)||snapshot.History.Count(h=>h.Id==ticket.Id)!=1||
-     !snapshot.History.Any(h=>h.Id==ticket.Id&&h.Revision==ticket.Revision)){Msg("SavedWaiting");return;}
+  if(!MatchesRequestedSnapshot(snapshot,ticket.Id)||snapshot.Family!=ticket.Family||snapshot.Revision!=ticket.Revision){Msg("SavedWaiting");return;}
   loading=true;try{selected=targets.SingleOrDefault();Projects.SelectedItem=selected;}finally{loading=false;}
-  ShowSnapshot(ticket.Id,snapshot);displayedReceipt=ticket;Msg("SavedRev",ticket.Revision);
+  ShowSnapshot(ticket.Id,snapshot);displayedReceipt=ticket;Msg(ticket.Notice,ticket.Revision);
  }
  void RefreshClick(object s,RoutedEventArgs e){if(blocked)return;if(savedReceipt!=null){Dispatch(ReadSavedReceipt);return;}if(!editing&&displayedReceipt is {} shown&&doc?.Id==shown.Id){Dispatch(()=>BeginReceiptRead(shown));return;}if(editing){if(company!=null)Dispatch(async()=>{await VerifyRemote();if(doc?.Archived!=true)Msg("DraftPending");});else Msg("DraftPending");return;}Dispatch(()=>LoadProjects(selected?.Id));}
  void SampleClick(object s,RoutedEventArgs e){if(company!=null||editing||working)return;bool english=UiText.Code=="en";Dispatch(async()=>{string n=DemoBomLibrary.NameFor(english);var dup=list.FirstOrDefault(x=>x.Name==n);if(dup!=null){await LoadProjects(dup.Id);return;}var r=await api.Import(n,DemoBomLibrary.CsvFor(english),(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id!=null)await LoadProjects(r.Id);});}
  void ImportClick(object s,RoutedEventArgs e){if(editing||working)return;string? path;if(QaFile!=null)path=QaFile(false);else{var pick=new OpenFileDialog{Title=UiText.Get("PickFile"),Filter=UiText.Get("FileFilter"),Multiselect=false};path=pick.ShowDialog(this)==true?pick.FileName:null;}if(path==null)return;
- string? n=Prompt("NamePrompt",Path.GetFileNameWithoutExtension(path));if(string.IsNullOrWhiteSpace(n))return;Dispatch(async()=>{string text;try{text=await BomFileIntake.ReadAsync(new FileInfo(path));}catch(Exception ex)when(ex is IOException or FormatException or UnauthorizedAccessException){Msg("ImportFail");return;}var r=await api.Import(n.Trim(),text,(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id!=null){await LoadProjects(r.Id);Msg("NewCreated");}else Msg("ImportFail");});}
+ string? n=Prompt("NamePrompt",Path.GetFileNameWithoutExtension(path));if(string.IsNullOrWhiteSpace(n))return;Dispatch(async()=>{string text;try{text=await BomFileIntake.ReadAsync(new FileInfo(path));}catch(Exception ex)when(ex is IOException or FormatException or UnauthorizedAccessException){Msg("ImportFail");return;}var r=await api.Import(n.Trim(),text,(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id==null){Msg(r.Cancelled?"ImportCancelled":"ImportFail");return;}
+  if(r.Created){await BeginReceiptRead(new(r.Id,r.Id,1,company?.Account,company?.Scope,"NewCreated"));return;}
+  await OpenChosenImport(r.Id);});}
+ static bool MatchesRequestedSnapshot(DeskSnapshot? value,string id)=>value!=null&&value.Id==id&&value.Rows!=null&&value.History!=null&&
+  !value.Rows.Any(r=>r==null)&&!value.History.Any(h=>h==null)&&value.History.Count(h=>h.Id==id)==1&&
+  value.History.Any(h=>h.Id==id&&h.Revision==value.Revision);
+ // A collision may refer to an older revision absent from the latest-only Projects list.
+ async Task OpenChosenImport(string id){
+  if(company!=null)await VerifyRemoteSessionOnly();
+  var snapshot=await api.Snapshot(id);
+  if(!MatchesRequestedSnapshot(snapshot,id)){
+   Msg("ImportNotOpened");return;
+  }
+  var visible=await api.Projects();
+  var familyIds=snapshot.History.Select(h=>h.Id).ToHashSet(StringComparer.Ordinal);
+  var familyHeads=visible.Where(p=>familyIds.Contains(p.Id)).Take(2).ToArray();
+  loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=familyHeads.Length==1?familyHeads[0]:null;Projects.SelectedItem=selected;}finally{loading=false;}
+  ShowSnapshot(id,snapshot);Msg("ImportOpenedExisting");
+ }
  void ExportClick(object s,RoutedEventArgs e){if(doc==null||working||editing){Msg("CopyRaw");return;}string? path;if(QaFile!=null)path=QaFile(true);else{var p=new SaveFileDialog{Title=UiText.Get("SaveFile"),Filter=UiText.Get("ExcelKind"),FileName="BOM-R"+doc.Revision+".xlsx",AddExtension=true,OverwritePrompt=true};path=p.ShowDialog(this)==true?p.FileName:null;}if(path==null)return;bool english=UiText.Code=="en";Dispatch(async()=>{if(company!=null)await VerifyRemote();var values=doc.Rows.Select(x=>x.Fields()).ToArray();try{await Task.Run(()=>DeskFiles.ExportLocalized(path,Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),values,english));Msg("Exported",values.Length);}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or InvalidDataException){Msg("ExportFail");}});}
  void CompareClick(object s,RoutedEventArgs e){if(doc==null||working||editing)return;var selectedDoc=doc;var before=doc.History.Where(r=>r.Revision<doc.Revision).LastOrDefault();if(before==null){Msg("PickCompare");return;}Dispatch(async()=>{var old=await api.Snapshot(before.Id);var changes=DeskFiles.Compare(old,selectedDoc);comparedDocId=selectedDoc.Id;comparedChangeCount=changes.Count(v=>v.Kind!=Difference.Unchanged);comparedBeforeRevision=old.Revision;comparedAfterRevision=selectedDoc.Revision;UpdateMetrics();DeskDialogs.Compare(this,changes,$"R{old.Revision} → R{selectedDoc.Revision}",old,selectedDoc);});}
  void FileCompareClick(object s,RoutedEventArgs e){if(working)return;string? Select(string k){var p=new OpenFileDialog{Title=UiText.Get(k),Filter=UiText.Get("FileFilter")};return p.ShowDialog(this)==true?p.FileName:null;}var l=Select("Before");if(l==null)return;var r=Select("After");if(r==null)return;Dispatch(async()=>{var a=await BomDifference.FromFile(l,default);var b=await BomDifference.FromFile(r,default);DeskDialogs.Compare(this,BomDifference.Compare(a,b),Path.GetFileName(l)+" → "+Path.GetFileName(r));});}
