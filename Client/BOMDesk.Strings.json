@@ -77,6 +77,8 @@
   "ImportCancelled":["가져오기를 취소했습니다. 변경한 내용은 없습니다.","Import cancelled. Nothing was changed."],
   "ImportNotOpened":["선택한 기존 BOM을 확인할 수 없습니다. 다른 BOM은 열지 않았습니다.","The selected BOM could not be verified. No other BOM was opened."],
   "DuplicateDraftHint":["같은 이름의 BOM이 있습니다. 다른 이름으로 저장하거나 돌아가서 초안을 계속 편집하세요.","That name already exists. Save under another name or go back to keep editing your draft."],
+  "ImportUtf8Required":["CSV를 UTF-8로 읽을 수 없습니다. UTF-8 CSV로 다시 저장한 후 시도하세요.","Could not read CSV as UTF-8. Save it as UTF-8 CSV and retry."],
+  "ImportFormulaHeader":["BOM 헤더에 수식이 있습니다. 헤더를 값으로 붙여넣은 후 다시 시도하세요.","Formulas in BOM headers. Paste header values, then retry."],
   "SavedWaiting":["저장은 완료됐지만 저장한 BOM을 아직 확인할 수 없습니다. 새로 고침으로 다시 확인하거나 목록에서 다른 BOM을 선택하세요.","Saved, but the saved BOM is not available to display. Refresh to retry or choose another BOM from the list."],
   "SavedWaitingOffline":["BOM이 저장되었습니다. 연결이 복구되면 새로 고침으로 저장 결과를 확인하세요.","The BOM was saved. Refresh after reconnecting to view the saved revision."],
   "DraftNotSaved":["새 BOM을 저장하지 않았습니다. 입력한 행은 초안에 남아 있습니다.","No new BOM was saved. Your draft rows are still here."],
