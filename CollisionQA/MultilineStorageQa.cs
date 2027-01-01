@@ -82,7 +82,8 @@ internal static class MultilineStorageQa
         return string.Join("\r\n",new[]{header}.Concat(rows).Select(row=>string.Join(",",row.Select(Escape))))+"\r\n";
     }
     sealed record Fixture(string File,string Id,object Snapshot,Delegate Auth);
-    static Fixture Make(string root,string name,string[] row)
+    static Fixture Make(string root,string name,string[] row)=>MakeRows(root,name,[row,Ordinary("P002","2")]);
+    static Fixture MakeRows(string root,string name,string[][] rows)
     {
         string dir=Path.Combine(root,name);
         if(File.Exists(dir)||Directory.Exists(dir))throw new IOException("Generated multiline fixture directory is not fresh.");
@@ -91,12 +92,12 @@ internal static class MultilineStorageQa
         if(File.Exists(file)||Directory.Exists(file))throw new IOException("Generated multiline fixture DB is not fresh.");
         _=New("EmbeddedDatabase",file);
         var auth=Local();
-        var result=Call(T("BomImportCore"),null,"ImportTry",file,auth,New("Import","Fictional "+name,Csv(row,Ordinary("P002","2"))),true);
+        var result=Call(T("BomImportCore"),null,"ImportTry",file,auth,New("Import","Fictional "+name,Csv(rows)),true);
         var created=Prop(Value(result),"Created");
         Require(Status(result)==201&&created!=null,"actual CSV import must create a new BOM");
         string id=Text(created,"Id");
         var snapshot=Snapshot(file,auth,id);
-        Require(Rows(snapshot).Length==2,"expected two imported rows");
+        Require(Rows(snapshot).Length==rows.Length,"expected generated imported rows");
         return new(file,id,snapshot,auth);
     }
     static Fixture Reload(Fixture f)=>f with{Snapshot=Snapshot(f.File,f.Auth,f.Id)};
@@ -231,6 +232,163 @@ internal static class MultilineStorageQa
             var f=Make(root,"stale-source",WithName("A\r\nB"));var row=Rows(f.Snapshot)[0];
             check(RejectedUnchanged(f,409,Drafts(f,7,"3",Version(row)+1)),
                 "multiline storage: stale source row version rejected, database bytes unchanged");
+        }
+        RunRawCopy(freshSettingsRoot,check);
+    }
+
+    // Keep the existing twelve multiline assertions unchanged. The separate
+    // raw-copy cases use ordinary as well as multiline imported rows, because
+    // corruption can otherwise be inherited when only a different row changes.
+    static bool RejectRawCopy(Fixture f,Func<object?> save)
+    {
+        string before=Sha(f.File);
+        var result=save();
+        return Status(result)==400&&Value(result)==null&&Sha(f.File)==before
+            &&Equals(Prop(Snapshot(f.File,f.Auth,f.Id),"Archived"),false);
+    }
+    static object[] EditAt(Fixture f,int rowIndex,int fieldIndex,string replacement)=>
+        Rows(f.Snapshot).Select((row,i)=>Draft(row,i==rowIndex?Changed(Fields(row),fieldIndex,replacement):null)).ToArray();
+
+    static bool InvalidSource(Fixture f,Action<string> mutate,string rawSql,string field,int editRow=1,int editField=7,string editValue="3")
+    {
+        string id=FirstId(f);
+        mutate(id);f=Reload(f);
+        string raw=Hex(f,rawSql,id);
+        Require(raw!=RawHex(Text(Rows(f.Snapshot)[0],field)),"actual persisted raw bytes differ from decoded "+field);
+        return RejectRawCopy(f,()=>Save(f,EditAt(f,editRow,editField,editValue)))&&Hex(f,rawSql,id)==raw;
+    }
+
+    static bool CopiedExact(Fixture f,object? result,object[] retained,int editRow=-1,string? qty=null)
+    {
+        if(Status(result)!=201||Value(result)==null)return false;
+        string id=Text(Value(result),"Id");if(id==""||id==f.Id)return false;
+        var next=Snapshot(f.File,f.Auth,id);
+        var previous=Snapshot(f.File,f.Auth,f.Id);
+        var old=Rows(previous);var original=Rows(f.Snapshot);var rows=Rows(next);
+        if(old.Length!=original.Length||rows.Length!=retained.Length)return false;
+        return old.Zip(original).All(pair=>Text(pair.First,"Id")==Text(pair.Second,"Id")
+            &&Version(pair.First)==Version(pair.Second)&&Fields(pair.First).SequenceEqual(Fields(pair.Second))
+            &&Text(pair.First,"QuantityIssue")==Text(pair.Second,"QuantityIssue"))
+            &&rows.Select((row,i)=>Fields(row).SequenceEqual(i==editRow?Changed(Fields(retained[i]),7,qty!):Fields(retained[i]))
+                &&Text(row,"QuantityIssue")==Text(retained[i],"QuantityIssue")).All(x=>x)
+            &&Text(next,"Family")==Text(f.Snapshot,"Family")&&Text(next,"Revision")=="2"
+            &&Text(previous,"Revision")=="1"&&Equals(Prop(previous,"Archived"),true);
+    }
+
+    // RED on the preceding product: ordinary copied text, hidden malformed
+    // root titles, SaveOne and a late batch of retained rows were not checked.
+    // Explicit deletion and valid exact copied values must stay supported.
+    static void RunRawCopy(string freshSettingsRoot,Action<bool,string> check)
+    {
+        string root=Path.Combine(freshSettingsRoot,"raw-copy-fixtures");
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||File.Exists(root)||Directory.Exists(root))
+            throw new IOException("Generated raw-copy fixture root is not fresh.");
+        Directory.CreateDirectory(root);
+        const string nameRaw="SELECT hex(name) FROM parts WHERE id=?";
+        const string vendorRaw="SELECT hex(vendor) FROM parts WHERE id=?";
+        const string issueRaw="SELECT hex(COALESCE(issue,'')) FROM bom_quantities WHERE part_id=?";
+        const string drawingRaw="SELECT hex(COALESCE(src.drawing,p.drawing)) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE p.id=?";
+        {
+            var f=Make(root,"copy-name",Ordinary());
+            check(InvalidSource(f,id=>Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id),nameRaw,"Name"),
+                "raw copy: untouched ordinary hidden-NUL Name rejects unrelated quantity edit, database bytes unchanged");
+        }
+        {
+            var f=Make(root,"copy-utf8",Ordinary());
+            check(InvalidSource(f,id=>Sql(f,"UPDATE parts SET vendor=CAST(X'56697369626C65FF74657874' AS TEXT) WHERE id=?",id),vendorRaw,"Vendor"),
+                "raw copy: untouched invalid UTF-8 Vendor rejects unrelated quantity edit, database bytes unchanged");
+        }
+        {
+            var f=Make(root,"copy-crlf",WithName("Fictional A\r\nFictional B"));
+            check(InvalidSource(f,id=>Sql(f,"UPDATE parts SET vendor=vendor || char(0) || 'suffix' WHERE id=?",id),vendorRaw,"Vendor"),
+                "raw copy: untouched multiline row's hidden adjacent Vendor cannot enter a new revision");
+        }
+        {
+            var f=Make(root,"copy-issue",Ordinary(quantity:"invalid"));
+            Require(Text(Rows(f.Snapshot)[0],"QuantityIssue")=="quantity-invalid","actual unavailable imported quantity issue");
+            check(InvalidSource(f,id=>Sql(f,"UPDATE bom_quantities SET issue=issue || char(0) || 'suffix' WHERE part_id=?",id),issueRaw,"QuantityIssue"),
+                "raw copy: hidden unavailable quantity issue cannot enter a new revision");
+        }
+        {
+            var f=Make(root,"copy-overlay",Ordinary());
+            check(InvalidSource(f,id=>Sql(f,"INSERT OR REPLACE INTO bom_source_drawing(part_id,drawing) VALUES(?,? || char(0) || 'suffix')",id,"Visible drawing"),drawingRaw,"Drawing"),
+                "raw copy: malformed effective drawing overlay cannot enter a new revision");
+        }
+        {
+            var f=Make(root,"copy-replace",Ordinary());
+            check(InvalidSource(f,id=>Sql(f,"UPDATE parts SET vendor=vendor || char(0) || 'suffix' WHERE id=?",id),vendorRaw,"Vendor",0,2,"Fictional replacement"),
+                "raw copy: malformed retained source identity is rejected even with explicit field replacement");
+        }
+        {
+            var f=Make(root,"copy-title",Ordinary());
+            const string projectRaw="SELECT hex(name) FROM projects WHERE id=?";
+            Sql(f,"UPDATE projects SET name=name || char(0) || 'suffix' WHERE id=?",f.Id);f=Reload(f);
+            string raw=Hex(f,projectRaw,f.Id);
+            var hist=((Array)Prop(f.Snapshot,"History")!).Cast<object>().First();
+            Require(raw!=RawHex(Text(hist,"Name")),"actual root history title hides persisted suffix");
+            check(RejectRawCopy(f,()=>Save(f,EditAt(f,1,7,"3")))&&Hex(f,projectRaw,f.Id)==raw,
+                "raw copy: malformed root title is rejected before deriving a new revision name");
+        }
+        {
+            var f=Make(root,"copy-one",Ordinary());
+            string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);
+            string raw=Hex(f,nameRaw,id);var all=Rows(f.Snapshot);
+            Require(raw!=RawHex(Text(all[0],"Name")),"actual malformed other source before SaveOne");
+            var row=all[1];
+            var one=New("BomWorkspaceCore+One",Text(row,"Id"),Version(row),Stamp(f.Snapshot),
+                New("BomWorkspaceCore+Fields",Changed(Fields(row),7,"3").Cast<object?>().ToArray()),"Generated raw-copy regression");
+            check(RejectRawCopy(f,()=>Call(T("BomWorkspaceCore"),null,"SaveOne",f.File,f.Auth,f.Id,one))&&Hex(f,nameRaw,id)==raw,
+                "raw copy: SaveOne rejects malformed other retained row without database modification");
+        }
+        string[][] batch=Enumerable.Range(1,130).Select(i=>Ordinary("P"+i.ToString("D3",System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        {
+            var f=MakeRows(root,"copy-batch",batch);
+            string id=Text(Rows(f.Snapshot)[129],"Id");
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);
+            string raw=Hex(f,nameRaw,id);
+            Require(raw!=RawHex(Text(Rows(f.Snapshot)[129],"Name")),"actual malformed retained final row beyond the first 128");
+            check(RejectRawCopy(f,()=>Save(f,EditAt(f,0,7,"3")))&&Hex(f,nameRaw,id)==raw,
+                "raw copy: malformed last of 130 retained rows rejects complete revision, database bytes unchanged");
+        }
+        {
+            var f=MakeRows(root,"copy-valid",batch);
+            var retained=Rows(f.Snapshot);
+            check(CopiedExact(f,Save(f,EditAt(f,129,7,"3")),retained,129,"3"),
+                "raw copy: all 130 valid retained rows and last-row quantity change create exact R2");
+        }
+        {
+            var f=Make(root,"copy-omit",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || ? WHERE id=?",new string('x',65536),id);f=Reload(f);
+            string raw=Hex(f,nameRaw,id);var rows=Rows(f.Snapshot);
+            Require(raw.Length==RawHex(Text(rows[0],"Name")).Length+2+131072,"bounded malformed omitted row has real 64KiB suffix");
+            var retained=rows.Skip(1).ToArray();
+            check(CopiedExact(f,Save(f,retained.Select(row=>Draft(row))),retained)&&Hex(f,nameRaw,id)==raw,
+                "raw copy: explicitly omitted malformed row with bounded hidden suffix is not copied; R1 raw bytes retained");
+        }
+        {
+            var f=Make(root,"copy-new",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);
+            string raw=Hex(f,nameRaw,id);var expected=Changed(Fields(Rows(f.Snapshot)[1]),0,"NEW");
+            var result=Save(f,[NewDraft(expected)]);
+            object? next=Status(result)==201&&Value(result)!=null?Snapshot(f.File,f.Auth,Text(Value(result),"Id")):null;
+            var previous=Snapshot(f.File,f.Auth,f.Id);
+            check(next!=null&&Rows(next).Length==1&&Fields(Rows(next)[0]).SequenceEqual(expected)
+                &&Text(next,"Family")==Text(f.Snapshot,"Family")&&Text(next,"Revision")=="2"
+                &&Rows(previous).Length==2&&Equals(Prop(previous,"Archived"),true)&&Hex(f,nameRaw,id)==raw,
+                "raw copy: explicit new row with all former rows omitted never inherits malformed bytes");
+        }
+        {
+            var f=Make(root,"copy-unicode",WithName("Fictional\tname\uAC00\uC0C1\U0001F4A1"));
+            string id=FirstId(f);var old=Rows(f.Snapshot);string raw=Hex(f,nameRaw,id);
+            Require(Text(old[0],"Name").Contains('\t')&&raw==RawHex(Text(old[0],"Name")),"valid stored Unicode and visible tab");
+            var result=Save(f,EditAt(f,1,7,"3"));
+            bool exact=CopiedExact(f,result,old,1,"3");
+            if(exact){
+                var next=Snapshot(f.File,f.Auth,Text(Value(result),"Id"));
+                exact=Hex(f,nameRaw,Text(Rows(next)[0],"Id"))==raw&&Hex(f,nameRaw,id)==raw;
+            }
+            check(exact,"raw copy: exact valid Unicode and unchanged tab bytes remain supported");
         }
     }
 }
