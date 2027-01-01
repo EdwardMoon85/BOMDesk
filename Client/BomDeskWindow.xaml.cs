@@ -3,7 +3,7 @@ namespace CertDesk.Client;
 public partial class BomDeskWindow:Window{
  // A successful write can precede list visibility. Retries are reads against this identity only.
  sealed record SavedReceipt(string Id,string Family,int Revision,string? Account,string? Scope,string Notice="SavedRev");
- SavedReceipt? savedReceipt,displayedReceipt;
+ SavedReceipt? savedReceipt,displayedReceipt;bool confirmedNoProjects;
  readonly IDeskRepository api;EmbeddedDeskRepository? embedded=>api as EmbeddedDeskRepository;DeskSession? company;bool blocked,offline;readonly System.Windows.Threading.DispatcherTimer? monitor;readonly DraftRows rows=[];DeskProject[] list=[];DeskProject? selected;DeskSnapshot? doc;bool loading=true,editing,changed,working,isNew;string newName="",notice="Ready";object[] args=[];ICollectionView? view;DataGridTemplateColumn? kindCol;
  internal Task Last{get;private set;}=Task.CompletedTask;internal bool HasChanges=>changed;internal DeskSnapshot? CurrentDoc=>doc;
  internal Func<string,string,string?>? QaPrompt {get;set;} internal Func<bool,string?>? QaFile {get;set;}
@@ -48,7 +48,7 @@ public partial class BomDeskWindow:Window{
  void Track(DraftPart r){r.Modified+=()=>{if(editing){changed=true;Update();}};}
  void AddPart(DraftPart r){Track(r);rows.Add(r);}
  void ToggleDraft(bool yes){editing=yes;changed=false;Update();}
- void Update(){if(loading||!IsInitialized)return;if(reviewState!=null&&(blocked||offline||editing||doc?.Id!=reviewState.After.Id))CloseReview();Sheet.IsReadOnly=!editing||working||blocked||offline||(company!=null&&!isNew&&doc?.CanEdit!=true);Welcome.Visibility=doc==null&&!isNew&&savedReceipt==null?Visibility.Visible:Visibility.Collapsed;
+ void Update(){if(loading||!IsInitialized)return;if(reviewState!=null&&(blocked||offline||editing||doc?.Id!=reviewState.After.Id))CloseReview();Sheet.IsReadOnly=!editing||working||blocked||offline||(company!=null&&!isNew&&doc?.CanEdit!=true);Welcome.Visibility=doc==null&&!isNew&&savedReceipt==null?Visibility.Visible:Visibility.Collapsed;WelcomeSampleBtn.Visibility=company==null&&confirmedNoProjects&&SampleBtn.Visibility==Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
  EditBtn.Visibility=editing?Visibility.Collapsed:Visibility.Visible;EditBtn.IsEnabled=doc!=null&&!doc.Archived&&doc.CanEdit&&!working&&!offline&&!blocked;SaveBtn.Visibility=CancelBtn.Visibility=EditBar.Visibility=editing?Visibility.Visible:Visibility.Collapsed;SaveBtn.IsEnabled=editing&&changed&&!working&&!blocked&&!offline&&(company==null||(isNew?company.CanCreate:doc?.CanEdit==true&&!doc.Archived));CancelBtn.IsEnabled=!working&&!blocked;EditBar.IsEnabled=SaveBtn.IsEnabled||editing&&!working&&!blocked&&!offline&&(company==null||(isNew?company.CanCreate:doc?.CanEdit==true&&!doc.Archived));
  CompareBtn.IsEnabled=ReviewBtn.IsEnabled=doc?.History.Length>=2&&!editing&&!working&&!blocked&&!offline;BackToBomBtn.IsEnabled=!working;RevisionReviewHost.IsEnabled=!working&&!blocked&&!offline;ExportBtn.IsEnabled=doc!=null&&!editing&&!working&&!blocked&&!offline;NewBtn.IsEnabled=ImportBtn.IsEnabled=!editing&&!working&&!blocked&&!offline&&(company==null||company.CanCreate);History.IsEnabled=!editing&&!working&&!blocked&&!offline;FileDiff.IsEnabled=!working&&!blocked;BrowseBtn.IsEnabled=GlobalFind.IsEnabled=!working&&!blocked&&!offline;RefreshBtn.IsEnabled=!blocked&&!working;SampleBtn.IsEnabled=company==null&&!editing&&!working&&!blocked&&!offline&&savedReceipt==null;Projects.IsEnabled=!blocked&&!offline;TitleText.Text=isNew?newName:doc?.History.First().Name??UiText.Get("Choose");ModeText.Text=isNew?UiText.Get("NewData"):doc==null?UiText.Get("QuickText"):$"R{doc.Revision}  ·  "+UiText.Get(editing?"Draft":doc.Archived?"Archived":"Saved");Count.Text=reviewState!=null?UiText.F("InlinePairFooter",reviewState.Before.Revision,reviewState.After.Revision):UiText.F("Rows",Sheet.Items.Count,rows.Count);UpdateMetrics();if(company!=null){ScopeStatus.Text=UiText.F("CompanyStatus",company.Account);if(blocked){TitleText.Text=UiText.Get("CompanyDenied");ModeText.Text="";Count.Text="";Notice.Text=UiText.Get("CompanyRevoked");}else if(offline)Notice.Text=UiText.Get(savedReceipt!=null?"SavedWaitingOffline":"CompanyOffline");else Notice.Text=UiText.F(notice,args);}else {Notice.Text=UiText.F(notice,args);if(embedded!=null){ScopeStatus.Text=UiText.F("EmbeddedStatus",System.IO.Path.GetFileName(embedded.Database.FilePath));ScopeStatus.ToolTip=embedded.Database.FilePath;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}}CompanyModeBtn.IsEnabled=LocalModeBtn.IsEnabled=!working&&!editing;Title="BOMDesk · "+UiText.Get(company!=null?"CompanyWindow":embedded!=null?"LocalWindow":"AppTitle");UpdateSide();}
  void UpdateSide(){if(Side==null)return;bool has=reviewState==null&&!blocked&&Sheet.SelectedItems.Count==1&&Sheet.SelectedItem is DraftPart;Side.Visibility=has?Visibility.Visible:Visibility.Collapsed;if(!has)return;var item=(DraftPart)Sheet.SelectedItem;SideName.Text=item.Name;RefText.Text=item.Drawing==""?"—":item.Drawing;SelNumber.Text=item.Number;SelVendor.Text=item.Vendor;SelModel.Text=item.Model;SelQty.Text=(item.Quantity+" "+item.Unit).Trim();SelRevision.Text=item.Revision;LinkedBtn.IsEnabled=company==null&&!editing&&!working&&doc!=null&&item.Id!=""&&rows.Contains(item);RefreshDrawingAction(item);}
@@ -62,11 +62,11 @@ public partial class BomDeskWindow:Window{
  void ApplyProjectList(DeskProject[] visible,DeskProject? project){
   loading=true;try{list=visible;Projects.ItemsSource=list;ProjectSearch.Text="";selected=project;Projects.SelectedItem=selected;}finally{loading=false;}
  }
- async Task LoadProjects(string? id=null){
+ async Task LoadProjects(string? id=null){confirmedNoProjects=false;
   if(company!=null)await VerifyRemoteSessionOnly();
   var visible=await api.Projects();
   var requested=id??visible.FirstOrDefault()?.Id;
-  if(requested==null){
+  if(requested==null){confirmedNoProjects=true;
    ApplyProjectList(visible,null);CloseReview();isNew=false;doc=null;savedReceipt=displayedReceipt=null;
    loading=true;try{rows.Clear();History.ItemsSource=null;}finally{loading=false;}
    ToggleDraft(false);Msg("Available",0);return;
