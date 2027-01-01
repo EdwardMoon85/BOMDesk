@@ -13,10 +13,10 @@ internal sealed class EmbeddedDatabase{
   var parent=Path.GetDirectoryName(FilePath)!;Directory.CreateDirectory(parent);CheckPath(FilePath);
   // A short initialization lock allows later independent app processes to use the same SQLite transactions.
   string init=FilePath+".init.lock";FileStream? held=null;var until=DateTime.UtcNow.AddSeconds(8);while(held==null){try{if(File.Exists(init)&&(File.GetAttributes(init)&FileAttributes.ReparsePoint)!=0)throw new IOException("Unsafe initialization marker.");held=new FileStream(init,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException)when(DateTime.UtcNow<until){Thread.Sleep(80);}}
-  using(held){bool migration=true;if(File.Exists(FilePath)){using(var db=new Db(FilePath,true,false)){DatabaseSnapshot.RequireCompatible(db);StorageAccess.Local(db);migration=db.Query("SELECT name FROM sqlite_schema WHERE type='table' AND name IN('bom_revision_links','bom_source_drawing','bom_quantities')",r=>r.Text(0)).Count!=3;}
+  using(held){bool migration=true;if(File.Exists(FilePath)){using(var db=new Db(FilePath,true,false)){DatabaseSnapshot.RequireCompatible(db);StorageAccess.Local(db);migration=db.Query("SELECT name FROM sqlite_schema WHERE type='table' AND name IN('bom_revision_links','bom_source_drawing','bom_quantities','bd_local_drawing_v1')",r=>r.Text(0)).Count!=4;}
     if(migration){var before=Path.Combine(parent,"pre-embedded-migration-"+Guid.NewGuid().ToString("N")+".sqlite");DatabaseSnapshot.Write(FilePath,before,db=>{StorageAccess.Local(db);});VerifyLocal(before);}
    }
-   if(migration)DatabaseSnapshot.InitializeLocal(FilePath,db=>{StorageAccess.Local(db);LocalSchema.Init(db);});
+   if(migration)DatabaseSnapshot.InitializeLocal(FilePath,db=>{StorageAccess.Local(db);LocalSchema.Init(db);LocalDrawingStore.Init(db);});
    VerifyLocal(FilePath);
   }
  }
