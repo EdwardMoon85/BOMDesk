@@ -37,7 +37,7 @@ internal static class LocalDrawingWindow {
   Button Button(string key)=>new(){Content=UiText.Get(key),Padding=new Thickness(12,5,12,5),Margin=new Thickness(0,0,6,6),MinHeight=30};
   var root=new DockPanel{Margin=new Thickness(16)};w.Content=root;
   var header=new StackPanel();DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
-  var item=Text("R"+revision+" · "+title);item.FontSize=18;item.FontWeight=FontWeights.SemiBold;header.Children.Add(item);
+  var item=Text("R"+revision+" · "+title);item.FontSize=18;item.FontWeight=FontWeights.SemiBold;header.Children.Add(DeskStyles.BoundedIdentityHeader(item));
   header.Children.Add(Text(UiText.Get("DrawingLinkInfo")));
   var linkPath=Text("");linkPath.MaxHeight=60;linkPath.TextTrimming=TextTrimming.CharacterEllipsis;header.Children.Add(linkPath);var status=Text("");header.Children.Add(status);
   var actions=new WrapPanel{Margin=new Thickness(0,5,0,0)};header.Children.Add(actions);
