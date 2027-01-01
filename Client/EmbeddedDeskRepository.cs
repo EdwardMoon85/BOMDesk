@@ -2,7 +2,7 @@ using System.IO;
 namespace CertDesk.Client;
 internal sealed class EmbeddedDeskRepository(EmbeddedDatabase db):IDeskRepository{
  internal EmbeddedDatabase Database=>db;
- static T Need<T>(StoreResult<T> r){if(r.Status is 200 or 201&&r.Value!=null)return r.Value;throw new IOException(r.Status==409?"CONFLICT":r.Status==400?"INVALID":"Local database operation "+r.Status);}
+ static T Need<T>(StoreResult<T> r){if(r.Status is 200 or 201&&r.Value!=null)return r.Value;if(r.Status==400&&r.ErrorCode==StorageErrors.RawSourceMismatch)throw new SourceIntegrityException();throw new IOException(r.Status==409?"CONFLICT":r.Status==400?"INVALID":"Local database operation "+r.Status);}
  public Task<DeskSession> Session()=>Task.FromException<DeskSession>(new InvalidOperationException("Local desktop storage has no remote identity."));
  public Task<DeskAccess> Access(string id)=>Task.Run(()=>{var r=Need(BomWorkspaceCore.AccessFor(db.FilePath,StorageAccess.Local,id));return new DeskAccess(r.CanEdit,r.Archived);});
  public Task<DeskProject[]> Projects()=>Task.Run(()=>Need(BomWorkspaceCore.Projects(db.FilePath,StorageAccess.Local)).Select(x=>new DeskProject(x.Id,x.Name,x.Revision,x.RowCount)).ToArray());
