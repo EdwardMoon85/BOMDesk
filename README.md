@@ -10,6 +10,16 @@ Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portab
 
 New in v0.1.3: reject incompatible existing drawing-link tables before migration changes. v0.1.2 introduced local drawing links, fitted PDF/image previews, draft-save conflict protection and clearer import outcomes. [Previous preview (v0.1.2)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview).
 
+## See it in action (45 seconds)
+
+Open the built-in sample BOM, edit the base-frame quantity, save R2 with a change reason, compare R1 → R2, and inspect a linked two-page PDF without changing the original file.
+
+[![Actual BOMDesk v0.1.3 Windows revision comparison, quantity 1 to 2](https://github.com/EdwardMoon85/BOMDesk/blob/4ce17bee3e9b0cf9526068819bcb62fb43e7a61d/demo-media/bomdesk-v013-review.png?raw=true)](https://github.com/EdwardMoon85/BOMDesk/raw/4ce17bee3e9b0cf9526068819bcb62fb43e7a61d/demo-media/bomdesk-v013-workflow.mp4)
+
+**[Watch / download the 45-second Windows workflow (MP4)](https://github.com/EdwardMoon85/BOMDesk/raw/4ce17bee3e9b0cf9526068819bcb62fb43e7a61d/demo-media/bomdesk-v013-workflow.mp4)**
+
+Actual v0.1.3-preview Windows interactions, assembled captured frames with English captions; fictional sample data, no audio, local drawing pathname masked. The PDF was pre-linked using the application storage API; the file picker is not shown. External CAD viewers are not demonstrated.
+
 ## Revision comparison
 
 Save a revision explicitly, then choose **Review changes** to compare it with the preceding saved revision. The review shows the actual difference groups, separates the earlier and current values, and keeps the original revision intact.
