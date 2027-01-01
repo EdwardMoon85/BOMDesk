@@ -82,12 +82,13 @@ internal static class LocalDrawingWindow {
   async Task VerifyCurrent(LocalDrawingState expected,CancellationToken token){
    if(await ReadState(token)!=expected)throw new LinkConflict();
   }
-  async Task Run(Func<CancellationToken,Task> work){
+  async Task Run(Func<CancellationToken,Task> work,string? missingNotice=null){
    if(busy)return;busy=true;using var cts=new CancellationTokenSource();operation=cts;Controls();
    try{await work(cts.Token);}
    catch(OperationCanceledException){Clear();status.Text=UiText.Get("DrawingLinkCancelled");}
    catch(LinkConflict){invalidated=true;Clear();status.Text=UiText.Get("DrawingLinkConflict");}
    catch(LinkChanged){Clear();status.Text=UiText.Get("DrawingLinkChanged");}
+   catch(LocalDrawingAccess.InitialPathMissing)when(missingNotice!=null){Clear();status.Text=UiText.Get(missingNotice);}
    catch(Exception e)when(ExpectedFileError(e)){Clear();status.Text=UiText.Get("DrawingLinkFileError");}
    finally{operation=null;busy=false;Controls();if(closing)w.Close();}
   }
@@ -103,7 +104,7 @@ internal static class LocalDrawingWindow {
     token.ThrowIfCancellationRequested();
     if(!await Task.Run(()=>LocalDrawingStore.Attach(file,project,part,expected.RowVersion,expected.CurrentToken,source.Meta),token))throw new LinkConflict();
     state=await ReadState(CancellationToken.None);ResetStatus();
-   });
+   },"DrawingLinkSelectedMissing");
   };
   unlink.Click+=async(_,_)=>{
    if(busy||invalidated||state.Archived||state.Link==null||MessageBox.Show(w,UiText.Get("DrawingLinkConfirmDetach"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
@@ -126,7 +127,7 @@ internal static class LocalDrawingWindow {
     shown=result;image.Source=result.Picture;pageLabel.Text=(result.Selected+1)+" / "+result.Pages;
     ApplyPreviewScale();viewport.ScrollToHome();
     status.Text=UiText.Get("DrawingLinkVerifiedPreview");
-   });
+   },expected.Archived?"DrawingLinkMissingArchived":"DrawingLinkMissingActive");
   }
   preview.Click+=async(_,_)=>await ShowPage(0);
   previous.Click+=async(_,_)=>{if(shown is {} p&&p.Selected>0)await ShowPage(p.Selected-1);};
@@ -143,7 +144,7 @@ internal static class LocalDrawingWindow {
     // Only this explicit user action invokes the OS chooser; BOMDesk cannot attest the chosen viewer's output.
     int hr=source.OpenWith(new WindowInteropHelper(w).Handle);
     status.Text=UiText.Get(hr==0?"DrawingLinkChooserClosed":"DrawingLinkChooserUnavailable");
-   });
+   },expected.Archived?"DrawingLinkMissingArchived":"DrawingLinkMissingActive");
   };
   close.Click+=(_,_)=>w.Close();
   w.Closing+=(_,e)=>{if(busy){closing=true;operation?.Cancel();e.Cancel=true;}else Clear();};
