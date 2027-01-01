@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
 namespace CertDesk.Integration.Client;
 // Windows.Data.Pdf, IAsyncInfo and IStream are Windows SDK ABIs. No alternate viewer process or internet.
-internal static class NativePdfPage {
+internal static partial class NativePdfPage {
  [DllImport("combase.dll")]static extern int RoInitialize(uint mode);
  [DllImport("combase.dll")]static extern void RoUninitialize();
  [DllImport("combase.dll",CharSet=CharSet.Unicode)]static extern int WindowsCreateString(string s,uint length,out IntPtr value);
