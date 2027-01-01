@@ -635,4 +635,69 @@ internal static class MultilineStorageQa
             check(CatalogExact(f,"NO-FICTIONAL-MATCH",Array.Empty<string[]>()),"catalog projection: no matches remains exact empty result without unrelated refusal");
         }
     }
+
+    // Same-name project results can legitimately identify distinct, current BOMs.
+    // Test storage identity only; the visual collision chooser has separate actual UI QA.
+    internal static void RunCollisionChoiceIdentity(string freshSettingsRoot,Action<bool,string> check)
+    {
+        string root=Path.Combine(freshSettingsRoot,"collision-choice-identity-fixtures");
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||File.Exists(root)||Directory.Exists(root))
+            throw new IOException("Generated collision choice fixture root is not fresh.");
+        Directory.CreateDirectory(root);
+        {
+            var first=MakeRows(root,"same-name",[Ordinary("P-ROOT","1")]);
+            string same=Text(first.Snapshot,"Name")+" · 개정 2";
+            var independent=Call(T("BomImportCore"),null,"ImportTry",first.File,first.Auth,New("Import",same,Csv(Ordinary("P-INDEPENDENT","7"))),true);
+            var created=Prop(Value(independent),"Created");
+            Require(Status(independent)==201&&created!=null,"ordinary distinct independent project");
+            string independentId=Text(created,"Id");
+            check(independentId!=""&&independentId!=first.Id&&Text(created,"Name")==same,
+                "collision choice identity: ordinary independent project creates exact future revision name");
+            var revision=Advance(first,"3",2);
+            check(Text(revision.Snapshot,"Name")==same&&revision.Id!=independentId,
+                "collision choice identity: normal revision creates same exact name with distinct identity");
+            string before=Sha(first.File);
+            var result=Call(T("BomImportCore"),null,"ImportTry",first.File,first.Auth,New("Import",same,Csv(Ordinary("P-REJECT","9"))),true);
+            var value=Value(result);
+            var choices=Prop(value,"Conflicts") is Array items?items.Cast<object>().ToArray():[];
+            check(Status(result)==409&&Prop(value,"Created")==null&&Equals(Prop(value,"More"),false)&&choices.Length==2,
+                "collision choice identity: ordinary import returns exactly two conflicts and does not create");
+            check(choices.Select(item=>Text(item,"Id")).SequenceEqual(new[]{revision.Id,independentId}),
+                "collision choice identity: both exact eligible IDs preserve current newest-first order");
+            check(choices.Length==2&&choices.All(item=>Text(item,"Name")==same&&Text(item,"Created").Length>0)&&Text(choices[0],"Id")!=Text(choices[1],"Id"),
+                "collision choice identity: same name retains separate exact ID and creation metadata");
+            var r=Snapshot(first.File,first.Auth,revision.Id);var i=Snapshot(first.File,first.Auth,independentId);
+            bool exact(object rr,object ii)=>Text(rr,"Family")==first.Id&&Text(rr,"Revision")=="2"&&
+                Text(ii,"Family")==independentId&&Text(ii,"Revision")=="1"&&
+                Rows(rr).Length==1&&Rows(ii).Length==1&&Text(Rows(rr)[0],"Number")=="P-ROOT"&&Text(Rows(rr)[0],"Quantity")=="3"&&
+                Text(Rows(ii)[0],"Number")=="P-INDEPENDENT"&&Text(Rows(ii)[0],"Quantity")=="7";
+            check(exact(r,i),"collision choice identity: exact IDs resolve different legitimate families, revisions and row values");
+            check(Sha(first.File)==before,"collision choice identity: rejected import and exact readbacks leave source DB byte-identical");
+            var alias=Call(T("BomImportCore"),null,"ImportTry",first.File,first.Auth,New("Import",same+" alias",Csv(Ordinary("P-ALIAS","5"))),true);
+            var aliasCreated=Prop(Value(alias),"Created");
+            check(Status(alias)==201&&aliasCreated!=null&&Text(aliasCreated,"Id")!=revision.Id&&Text(aliasCreated,"Id")!=independentId&&
+                exact(Snapshot(first.File,first.Auth,revision.Id),Snapshot(first.File,first.Auth,independentId)),
+                "collision choice identity: valid separate alias does not overwrite either original result");
+        }
+        {
+            var first=MakeRows(root,"legacy-many",[Ordinary("P-OLD")]);
+            string name=Text(first.Snapshot,"Name");
+            var ids=new List<string>{first.Id};
+            // Historical import mode permits the bounded generated same-name fixture.
+            for(int j=1;j<=30;j++)
+            {
+                var added=Call(T("BomImportCore"),null,"ImportTry",first.File,first.Auth,New("Import",name,Csv(Ordinary("P-OLD-"+j.ToString(System.Globalization.CultureInfo.InvariantCulture)))),false);
+                var created=Prop(Value(added),"Created");
+                Require(Status(added)==201&&created!=null&&Text(created,"Id")!=""&&!ids.Contains(Text(created,"Id"),StringComparer.Ordinal),"generated legacy same-name entries");
+                ids.Add(Text(created,"Id"));
+            }
+            string before=Sha(first.File);
+            var result=Call(T("BomImportCore"),null,"ImportTry",first.File,first.Auth,New("Import",name,Csv(Ordinary("P-NO-CREATE"))),true);
+            var value=Value(result);var choices=Prop(value,"Conflicts") is Array items?items.Cast<object>().ToArray():[];
+            check(Status(result)==409&&Prop(value,"Created")==null&&Equals(Prop(value,"More"),true)&&choices.Length==30,
+                "collision choice identity: bounded ordinary conflict exposes More for 31 legacy exact-name entries");
+            check(choices.Select(item=>Text(item,"Id")).SequenceEqual(ids.Skip(1).Reverse())&&choices.All(item=>Text(item,"Name")==name)&&Sha(first.File)==before,
+                "collision choice identity: newest 30 exact IDs only; oldest omitted and source unchanged");
+        }
+    }
 }
