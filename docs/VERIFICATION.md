@@ -30,3 +30,17 @@ This is a framework-dependent, unsigned portable preview. Install the [Microsoft
 - ZIP extraction: 13/13 archived files matched after extraction and after testing; the internal release manifest covers 11 payload files, and SHA256SUMS.txt covers those files plus the manifest. The executable and managed DLL are x64, the package is unsigned, and the managed DLL contains no CodeView record. The official .NET 10.0.14 host-pack license/third-party notices and exact apphost template were verified.
 
 All tests described here used isolated generated data. Actual WPF drawing checks loaded the exact DLL from the extracted package in a separate non-input desktop; they are not a test of every picker or external viewer. No real company deployment, network service, physical ReFS, external CAD viewer compatibility or signed installer is certified.
+
+## v0.1.3-preview — Release verification
+
+- Source: `1736ba7f504accda02ad6b01ea48a1c5cfc3da79`.
+- Package: [`BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip`](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.3-preview/BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip) (393,465 bytes).
+- ZIP SHA-256: `a079223eced5d124df16c1bb0685f7650b16d84a48f5afc5976c8aa95502e4fd`.
+- Windows x64 portable; unsigned framework-dependent .NET 10 Windows Desktop Runtime (x64). SDK 10.0.403, verified Microsoft host pack 10.0.14; application assembly 1.0.0.0 and file version 0.1.3.0.
+- Four isolated Windows Release projects built with 0 warnings and 0 errors. The 204 native checks passed before packaging and against the exact extracted runtime: 105 save/import/navigation, 24 drawing/schema, 64 actual WPF drawing interactions, and 11 normal legacy-migration checks.
+- The incompatible optional drawing table fixtures cover missing columns, missing part reference, a view in place of a table, and an incorrect primary key type. Each is rejected before migration changes or a migration backup is made. Valid current and old-without-table fixtures remain accepted. This is not a check of every SQL constraint, default or column type.
+- The normal migration fixture originated in the earlier released client. The original database remained unchanged; verified copy/backup, exact ID/value readback, legacy drawing-reference backfill, reopen and restore-to-new behavior were checked on generated data.
+- The packaged executable separately returned exit code 0 for a valid generated SQLite database in --bom-local-check mode and code 12 for four incompatible schema fixtures, without changing their bytes. The 64 WPF checks used the extracted DLL on a separate, non-input desktop; a full packaged executable GUI startup was not certified.
+- Archive/extraction and post-test hashes matched all 13 files. The internal manifest covers 11 payload files and the checksum list covers those files plus the manifest. x64 PE identity, unsigned status, managed CodeView absence, exact official host-pack notices/template and known private-path markers were checked.
+
+All tests used isolated generated data. No company/production deployment, network service, external CAD viewer, physical ReFS volume, signed installer or production backup/restore certification is claimed. The v0.1.2 screenshots in the main README remain historical UI evidence; no new interface change is represented by this patch.

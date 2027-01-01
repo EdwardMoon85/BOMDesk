@@ -2,15 +2,17 @@
 
 신규 설정은 영어와 어두운 테마가 기본입니다. 한국어/English 및 밝은/어두운 테마를 선택하면 다음 실행에도 정상 저장된 선택을 유지합니다. 하단에 by Edwardmoon85가 표시됩니다.
 
-## v0.1.2-preview 포터블 미리보기 실행하기
+## v0.1.3-preview 포터블 미리보기 실행하기
 
-1. [Windows x64 ZIP 다운로드](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.2-preview/BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip) 후 필요하면 [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)을 설치합니다. SDK가 아닌 **Run apps → .NET Desktop Runtime → Windows x64 installer**를 선택합니다.
+v0.1.3에서는 기존 도면 연결 테이블 구조가 호환되지 않을 때 데이터베이스 변경 전에 중단합니다. 해당 테이블이 없는 정상 구버전 DB는 기존 데이터 보존 방식으로 마이그레이션합니다. 호환 오류가 표시되면 원본 DB를 그대로 보존하세요.
+
+1. [Windows x64 ZIP 다운로드](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.3-preview/BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip) 후 필요하면 [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)을 설치합니다. SDK가 아닌 **Run apps → .NET Desktop Runtime → Windows x64 installer**를 선택합니다.
 2. 파일 탐색기에서 **모두 압축 풀기**로 로컬 폴더에 풀고 `CertDesk.Client.exe`를 실행합니다. BOMDesk의 호환 실행 파일 이름이며, 앱 파일은 한 폴더에 함께 둡니다.
 3. 왼쪽 도구 메뉴에서 **Open sample BOM(예시 BOM 열기)**을 선택합니다. 처음에는 가상 부품 18개가 R1로 등록됩니다. 현재 표시 언어의 예시가 이미 있으면 기존 BOM을 열고 초기화하지 않습니다. 표시 언어를 바꾸면 별도의 예시가 만들어질 수 있습니다.
 4. **Edit BOM(BOM 편집)**에서 새 예시의 베이스 프레임(FR-1001) 수량을 1에서 2로 변경합니다. **Save revision(개정 저장)**을 누른 뒤 나타나는 **Change reason(변경 사유)** 창에 사유를 입력하고 **OK(확인)**을 누릅니다.
 5. **Review changes(개정 변경 검토)**에서 새 예시의 R1 → R2 변경 전후 값을 확인합니다. R1은 유지됩니다. 기존 예시라면 방금 저장한 개정과 그 이전 개정이 비교됩니다.
 
-일반 로컬 사용은 초기 설정 이후 계정·서버·인터넷이 필요 없습니다. 런타임이나 별도 공동 작업 서버는 ZIP에 포함되지 않습니다. 서명되지 않은 포터블 미리보기로, 별도 설치 프로그램이 아닙니다. Windows와 회사의 보안 정책을 따르고 경고나 보호 기능을 우회하지 마세요. [릴리스 안내](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview)에 게시된 ZIP의 SHA-256과 비교해 파일 무결성을 확인할 수 있습니다. 체크섬은 전자서명이나 게시자 신원 확인을 대신하지 않습니다. 개발자가 소스에서 빌드하려면 [BUILD.md](BUILD.md)를 참고하세요.
+일반 로컬 사용은 초기 설정 이후 계정·서버·인터넷이 필요 없습니다. 런타임이나 별도 공동 작업 서버는 ZIP에 포함되지 않습니다. 서명되지 않은 포터블 미리보기로, 별도 설치 프로그램이 아닙니다. Windows와 회사의 보안 정책을 따르고 경고나 보호 기능을 우회하지 마세요. [릴리스 안내](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview)에 게시된 ZIP의 SHA-256과 비교해 파일 무결성을 확인할 수 있습니다. 체크섬은 전자서명이나 게시자 신원 확인을 대신하지 않습니다. 개발자가 소스에서 빌드하려면 [BUILD.md](BUILD.md)를 참고하세요.
 
 ## 기존 버전에서 업데이트하기
 

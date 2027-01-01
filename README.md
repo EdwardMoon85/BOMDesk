@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.2-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.2-preview/BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview)
+**[Download v0.1.3-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.3-preview/BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in this preview: local drawing links, fitted PDF/image previews, draft-save conflict protection and clearer import outcomes. [Previous preview (v0.1.1)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview).
+New in v0.1.3: reject incompatible existing drawing-link tables before migration changes. v0.1.2 introduced local drawing links, fitted PDF/image previews, draft-save conflict protection and clearer import outcomes. [Previous preview (v0.1.2)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview).
 
 ## Revision comparison
 
@@ -33,10 +33,10 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-1736ba7f-v0.1.3-preview.zip"
 ```
 
-For v0.1.2-preview, the expected SHA-256 is `f7284e9b3eb66068236944568b2b8ac1e703fad9aa47ddf684373bc1da69faea`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.3-preview, the expected SHA-256 is `a079223eced5d124df16c1bb0685f7650b16d84a48f5afc5976c8aa95502e4fd`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
