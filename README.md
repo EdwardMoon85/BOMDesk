@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.4-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.4-preview/BOMDesk-Windows-x64-FrameworkDependent-d030093-v0.1.4-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview)
+**[Download v0.1.5-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.5-preview/BOMDesk-Windows-x64-FrameworkDependent-46da2477-v0.1.5-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.4: faster catalog search over long BOM histories, clearer invalid-file handling, corrected Local Notes review status, and safer validation of existing revision/source-drawing tables. [Previous preview (v0.1.3)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.3-preview).
+New in v0.1.5: avoids repeated migration backups for valid databases with mixed-case optional table names, provides specific import guidance for invalid UTF-8 CSV and formula-valued BOM headers, and clarifies missing or stale local drawing links. [Previous preview (v0.1.4)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview).
 
 ## See it in action (45 seconds)
 
@@ -38,15 +38,15 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 After setup, ordinary local use needs no account, no server and no Internet connection. The runtime is not bundled. The optional shared HTTPS server is configured separately and is not included in this portable client ZIP.
 
-**Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents. If compatibility is reported, preserve the original database. A verified synthetic database with valid mixed-case optional table names made one extra pre-migration backup on reopen, without changing active data.
+**Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents. If compatibility is reported, preserve the original database. v0.1.5 avoids redundant migration backups on repeated opens of valid mixed-case optional tables; genuine older missing-table migration and incompatible-schema checks are retained. See [release verification](docs/VERIFICATION.md).
 
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-d030093-v0.1.4-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-46da2477-v0.1.5-preview.zip"
 ```
 
-For v0.1.4-preview, the expected SHA-256 is `30ed4255d24aecfe80e7e08d39b8639596b57dedadf79e86853e241be87eb95f`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.4-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.5-preview, the expected SHA-256 is `47f3fd7a2f7ae150ef39c371ffac2dc0a62f8304913e1795774567bc38d02b62`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
