@@ -18,11 +18,12 @@ internal static class BomWorkspaceCore{
  static Row Read(Db.Statement r)=>new(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6),r.Text(7),r.Text(8),r.Text(9),r.Text(10),r.Integer(11));
  static Fields AsFields(Row r)=>new(r.Number,r.Name,r.Vendor,r.Model,r.Kind,r.Revision,r.Drawing,r.Quantity,r.Unit);
  static Snapshot? Load(Db db,string id){
-  var row=db.Query("SELECT p.name,COALESCE(b.family_id,p.id),COALESCE(b.rev,1) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=?",r=>(r.Text(0),r.Text(1),(int)r.Integer(2)),id);if(row.Count==0)return null;
-  var (name,family,rev)=row[0];var hist=db.Query("SELECT p.id,p.name,COALESCE(b.rev,1),COALESCE(b.parent_id,''),COALESCE(b.reason,''),COALESCE(b.at,p.created) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? OR b.family_id=? ORDER BY COALESCE(b.rev,1)",r=>new Hist(r.Text(0),r.Text(1),(int)r.Integer(2),r.Text(3),r.Text(4),r.Text(5)),family,family);
+  var row=db.Query("SELECT p.name,COALESCE(b.family_id,p.id),COALESCE(b.rev,1),EXISTS(SELECT 1 FROM bom_revision_links successor WHERE successor.parent_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=?",r=>(r.Text(0),r.Text(1),(int)r.Integer(2),r.Integer(3)!=0),id);if(row.Count==0)return null;
+  var (name,family,rev,hasSuccessor)=row[0];var hist=db.Query("SELECT p.id,p.name,COALESCE(b.rev,1),COALESCE(b.parent_id,''),COALESCE(b.reason,''),COALESCE(b.at,p.created) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? OR b.family_id=? ORDER BY COALESCE(b.rev,1)",r=>new Hist(r.Text(0),r.Text(1),(int)r.Integer(2),r.Text(3),r.Text(4),r.Text(5)),family,family);
   long stamp=db.Query("SELECT COALESCE(MAX(id),0) FROM history WHERE project_id=?",r=>r.Integer(0),id).Single();
   var rows=db.Query("SELECT "+Columns+" FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id WHERE p.project_id=? ORDER BY p.rowid",Read,id);
-  return new(id,name,family,rev,stamp,hist.Count>rev,hist.ToArray(),rows.ToArray());
+  // Keep the existing conservative count guard; an actual successor also archives a numbered-gap revision.
+  return new(id,name,family,rev,stamp,hasSuccessor||hist.Count>rev,hist.ToArray(),rows.ToArray());
  }
  static bool ValidText(string? v,int len)=>v!=null&&v.Length<=len&&!v.Any(char.IsControl);
  static Fields Normalize(Fields f,Fields? retained,out bool retainedLineBreak){
