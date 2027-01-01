@@ -141,6 +141,17 @@ internal static class RevisionComparisonWindow
             l.Margin=new Thickness(0,0,5,0);r.Margin=new Thickness(5,0,0,0);Grid.SetColumn(r,1);vals.Children.Add(l);vals.Children.Add(r);stack.Children.Add(vals);pair.Child=stack;fields.Children.Add(pair);
         }
     }
+    // The comparison summary is immutable; export status belongs only to the latest attempted write.
+    private static void AddReportFooter(DockPanel root,Window pickerOwner,Change[] changes,Thickness margin,bool primary=false)
+    {
+        var footer=new DockPanel{Margin=margin};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        var export=Button("ExportReport",primary);DockPanel.SetDock(export,Dock.Right);footer.Children.Add(export);
+        var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center};footer.Children.Add(labels);
+        var summary=Text(UiText.F("CompareSummary",new[]{Difference.Added,Difference.Removed,Difference.Changed,Difference.Ambiguous,Difference.Unchanged}.Select(k=>(object)changes.Count(x=>x.Kind==k)).ToArray()),"Muted",11);summary.Name="ComparisonReportSummary";labels.Children.Add(summary);
+        var status=Text("","Muted",11);status.Name="ComparisonReportStatus";status.Margin=new Thickness(0,2,0,0);status.Visibility=Visibility.Collapsed;labels.Children.Add(status);
+        void Result(string key){status.Text=UiText.Get(key);status.Visibility=Visibility.Visible;}
+        export.Click+=(_,_)=>{bool english=UiText.Code=="en";var f=new SaveFileDialog{Filter=UiText.Get("ExcelKind"),FileName="BOM-comparison.xlsx"};if(f.ShowDialog(pickerOwner)!=true)return;try{DiffResultFile.WriteLocalized(f.FileName,Path.GetExtension(f.FileName).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),changes,english);Result("ComparisonReportSaved");}catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException){Result("ExportFail");}};
+    }
     internal sealed record EmbeddedReview(FrameworkElement View,Action Focus);
     internal static EmbeddedReview CreateEmbedded(Window owner,Change[] changes,DeskSnapshot before,DeskSnapshot after)
     {
@@ -155,10 +166,7 @@ internal static class RevisionComparisonWindow
         var count=Text("","Muted",11);count.Name="InlineReviewCount";count.VerticalAlignment=VerticalAlignment.Center;count.Margin=new Thickness(10,0,0,0);DockPanel.SetDock(count,Dock.Right);searchBar.Children.Add(count);
         var searchLabel=Text(UiText.Get("InlineFind"),"Muted",11,true);searchLabel.VerticalAlignment=VerticalAlignment.Center;searchLabel.Margin=new Thickness(0,0,8,0);DockPanel.SetDock(searchLabel,Dock.Left);searchBar.Children.Add(searchLabel);
         var search=new TextBox{Name="InlineReviewSearch",MinHeight=28,ToolTip=UiText.Get("InlineFind")};searchBar.Children.Add(search);
-        var footer=new DockPanel{Margin=new Thickness(0,7,0,0)};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
-        var export=Button("ExportReport");DockPanel.SetDock(export,Dock.Right);footer.Children.Add(export);
-        var footerText=Text(UiText.F("CompareSummary",new[]{Difference.Added,Difference.Removed,Difference.Changed,Difference.Ambiguous,Difference.Unchanged}.Select(k=>(object)changes.Count(x=>x.Kind==k)).ToArray()),"Muted",11);footerText.VerticalAlignment=VerticalAlignment.Center;footer.Children.Add(footerText);
-        export.Click+=(_,_)=>{bool english=UiText.Code=="en";var f=new SaveFileDialog{Filter=UiText.Get("ExcelKind"),FileName="BOM-comparison.xlsx"};if(f.ShowDialog(owner)!=true)return;try{DiffResultFile.WriteLocalized(f.FileName,Path.GetExtension(f.FileName).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),changes,english);}catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException){footerText.Text=UiText.Get("ExportFail");}};
+        AddReportFooter(root,owner,changes,new Thickness(0,4,0,0));
         var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition());body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(265)});root.Children.Add(body);
         var grid=new DataGrid{Name="InlineReviewGrid",IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,AutoGenerateColumns=false,HeadersVisibility=DataGridHeadersVisibility.Column,EnableRowVirtualization=true,EnableColumnVirtualization=true,SelectionMode=DataGridSelectionMode.Single,SelectionUnit=DataGridSelectionUnit.FullRow,RowHeight=32,RowHeaderWidth=0,GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,BorderThickness=new Thickness(0)};
         grid.SetResourceReference(Control.BackgroundProperty,"tone.Surface");grid.SetResourceReference(Control.ForegroundProperty,"tone.Ink");grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty,"tone.GridLine");grid.SetResourceReference(DataGrid.RowBackgroundProperty,"tone.Surface");grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty,"tone.Alt");
@@ -212,10 +220,7 @@ internal static class RevisionComparisonWindow
         var opts=new DockPanel{Margin=new Thickness(1,0,0,7)};DockPanel.SetDock(opts,Dock.Top);root.Children.Add(opts);
         var note=Text(UiText.Get("CompareChangedFirst"),"Muted",11,true);note.VerticalAlignment=VerticalAlignment.Center;DockPanel.SetDock(note,Dock.Right);opts.Children.Add(note);
         var toggle=new CheckBox{Name="UnchangedToggle",Content=UiText.F("ShowUnchanged",same),IsChecked=false,IsEnabled=same>0,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(4,2,4,2)};toggle.SetResourceReference(Control.ForegroundProperty,"tone.Ink");opts.Children.Add(toggle);
-        var footer=new DockPanel{Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
-        var export=Button("ExportReport",true);DockPanel.SetDock(export,Dock.Right);footer.Children.Add(export);
-        var summary=Text(UiText.F("CompareSummary",new[]{Difference.Added,Difference.Removed,Difference.Changed,Difference.Ambiguous,Difference.Unchanged}.Select(k=>(object)changes.Count(x=>x.Kind==k)).ToArray()),"Muted",11);summary.VerticalAlignment=VerticalAlignment.Center;footer.Children.Add(summary);
-        export.Click+=(_,_)=>{bool english=UiText.Code=="en";var f=new SaveFileDialog{Filter=UiText.Get("ExcelKind"),FileName="BOM-comparison.xlsx"};if(f.ShowDialog(w)!=true)return;try{DiffResultFile.WriteLocalized(f.FileName,Path.GetExtension(f.FileName).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),changes,english);}catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException){summary.Text=UiText.Get("ExportFail");}};
+        AddReportFooter(root,w,changes,new Thickness(0,10,0,0),true);
 
         var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition());body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(285)});root.Children.Add(body);
         var grid=new DataGrid{Name="CompareGrid",IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,AutoGenerateColumns=false,HeadersVisibility=DataGridHeadersVisibility.Column,EnableRowVirtualization=true,EnableColumnVirtualization=true,SelectionMode=DataGridSelectionMode.Single,SelectionUnit=DataGridSelectionUnit.FullRow,RowHeight=34,RowHeaderWidth=0,GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,BorderThickness=new Thickness(0)};
