@@ -4,9 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.1-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.1-preview/BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview)
+**[Download v0.1.2-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.2-preview/BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
+
+New in this preview: local drawing links, fitted PDF/image previews, draft-save conflict protection and clearer import outcomes. [Previous preview (v0.1.1)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview).
 
 ## Revision comparison
 
@@ -14,7 +16,7 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 <img alt="Actual BOMDesk integrated revision review with two changed keys, one added key, one removed key, and selected base-frame quantity 1 to 2" src="docs/images/bomdesk-r4-review-dark.png" width="1374">
 
-*Actual Windows revision review using fictional sample data:* **2 changed · 1 added · 1 removed** (15 unchanged part keys). [Full-size capture](docs/images/bomdesk-r4-review-dark.png) · [Light mode review](docs/images/bomdesk-r4-review-light.png)
+*Actual earlier Windows revision review using fictional sample data:* **2 changed · 1 added · 1 removed** (15 unchanged part keys). [Full-size capture](docs/images/bomdesk-r4-review-dark.png) · [Light mode review](docs/images/bomdesk-r4-review-light.png)
 
 ## Try it in five steps
 
@@ -26,19 +28,21 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 After setup, ordinary local use needs no account, no server and no Internet connection. The runtime is not bundled. The optional shared HTTPS server is configured separately and is not included in this portable client ZIP.
 
+**Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents.
+
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-f84e1c2-r2-final.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip"
 ```
 
-For v0.1.1-preview, the expected SHA-256 is `39942c7c0ff15e9068332cef451186429620703c580c13ec3c4467bceda12ac4`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.1-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.2-preview, the expected SHA-256 is `f7284e9b3eb66068236944568b2b8ac1e703fad9aa47ddf684373bc1da69faea`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.2-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
 <img alt="BOMDesk Windows dark workspace with an 18-part fictional assembly BOM, two saved revisions, four compared changes, search, and local database status" src="docs/images/bomdesk-r4-workspace-dark.png" width="1374">
 
-*Actual updated Windows application on fictional sample data.* Dark is the initial theme for new preferences; [light mode](docs/images/bomdesk-r4-workspace-light.png) remains available and valid saved preferences are honored.
+*Actual v0.1.1 Windows workspace on fictional sample data.* Dark is the initial theme for new preferences; [light mode](docs/images/bomdesk-r4-workspace-light.png) remains available and valid saved preferences are honored.
 
 ## What you can do
 
@@ -49,9 +53,28 @@ For v0.1.1-preview, the expected SHA-256 is `39942c7c0ff15e9068332cef45118642962
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
 - **Choose your workspace:** English and dark theme by default for new preferences, Korean and Light available, saved choices retained, and up to 10,000 rows per BOM within the documented file limits.
 
+## Local drawings
+
+Keep a drawing with a saved BOM part, without copying the file into the database.
+
+<img alt="Actual BOMDesk Windows drawing dialog with a complete fictional flange front view fitted into the dark preview area, page 1 of 2" src="docs/images/bomdesk-v012-drawing-front.png" width="780">
+
+*Actual Windows v0.1.2-preview screenshot, using a generated fictional drawing and cropped only to omit its local pathname.* [Second page](docs/images/bomdesk-v012-drawing-section.png) · [Compact 500×500 dialog](docs/images/bomdesk-v012-drawing-compact.png)
+
+1. Open a saved BOM revision and select one part row.
+2. Choose **Documents → Drawing view → Link local file** to connect a local PDF, PNG or JPEG.
+3. Choose **Preview** to fit the whole drawing in the window. Use **Full preview size** to inspect details and **Fit page** to return. Use **Previous page** and **Next page** for PDFs.
+4. Use **Unlink** to remove a link without deleting the original file. Archived revision links are read-only, and a new revision does not inherit a drawing automatically.
+
+Links are local-only. The database backup contains connection metadata, including the pathname and SHA-256 digest, not the original drawing. Keep a separate backup of your drawings. Use ordinary files on fixed local drives.
+
+For supported CAD files, **Open with installed viewer** requests an explicitly chosen Windows app. No SOLIDWORKS or eDrawings viewer/SDK is bundled. PDF paging and PNG/JPEG decoding were checked on Windows x64 NTFS with generated files. Physical ReFS volumes and external CAD viewer behavior remain unverified.
+
+[Local drawing guide and limits](docs/LOCAL-DRAWINGS.md) · [한국어 사용 안내](docs/README-KO.md)
+
 ## Earlier workflow demo (previous Light UI)
 
-The following 30-second recording demonstrates the previous preview's edit, save and compare workflow with a three-part fictional sample. It is not a recording of the v0.1.1-preview interface shown above.
+The following 30-second recording demonstrates the previous preview's edit, save and compare workflow with a three-part fictional sample. It predates the v0.1.2-preview interface and drawing feature shown above.
 
 [![Earlier BOMDesk workflow demo — previous Light UI, not v0.1.1-preview](docs/images/bomdesk-revision-demo-preview.gif)](https://raw.githubusercontent.com/EdwardMoon85/BOMDesk/main/docs/images/bomdesk-revision-demo.mp4)
 
@@ -79,6 +102,7 @@ The default database is local to your Windows user. Keep active database files o
 ## Documentation
 
 - [English user guide](docs/README-EN.md) · [한국어 사용 안내](docs/README-KO.md)
+- [Link and preview local drawings](docs/LOCAL-DRAWINGS.md)
 - [Build from source](docs/BUILD.md)
 - [CSV/XLSX headers and examples](docs/FILE-FORMAT.md)
 - [Optional Windows HTTPS server](docs/COMPANY-EN.md) · [한국어 서버 안내](docs/COMPANY-KO.md)
@@ -86,7 +110,7 @@ The default database is local to your Windows user. Keep active database files o
 
 ## Roadmap
 
-Planned, not available yet: optional drawing previews for PDF and image files, and a connector to an installed eDrawings viewer for supported SOLIDWORKS drawing formats. No CAD viewer, eDrawings SDK or SOLIDWORKS integration is bundled today.
+Planned: richer CAD previews and separately licensed integrations with installed CAD tools. No embedded CAD viewer or native SOLIDWORKS integration is bundled.
 
 ## License
 
