@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -34,6 +35,7 @@ public class RevisionPairFixture : DispatchProxy
         if(method.Name!="Snapshot")throw new InvalidOperationException("Unexpected read-only revision fixture repository call: "+method.Name);
         string requested=(string)args![0]!;
         Reads.Add(requested);
+        if(requested==R2&&Scenario=="read-io")throw new IOException("Synthetic prior revision I/O failure.");
         int rev=requested==R1?1:requested==R2?2:requested==R3?3:throw new InvalidOperationException("Unexpected revision ID");
         string id=requested, family=R1;
         var h1=C("DeskHistory",R1,"Fictional fixture BOM",1,"","","2001-01-01");
@@ -60,10 +62,19 @@ internal static class RevisionPairQa
     static object? Prop(object obj,string name)=>obj.GetType().GetProperty(name,B)!.GetValue(obj);
     static string? DocId(Window w)=>Prop(w,"CurrentDoc") is object doc?(string?)Prop(doc,"Id"):null;
     static bool ReviewVisible(Window w)=>((FrameworkElement)w.FindName("RevisionReviewHost")).Visibility==Visibility.Visible;
+    static bool CompletionNotice(Window w,int differences)
+    {
+        if(!Equals(Field(w,"notice"),"ComparisonVerified"))return false;
+        var ui=W.Assembly.GetType("CertDesk.Client.UiText",true)!;
+        var format=ui.GetMethod("F",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static)!;
+        object[] expectedArgs=[2,3,differences];
+        string? expected=(string?)format.Invoke(null,["ComparisonVerified",expectedArgs]);
+        return Field(w,"args") is object[] actual&&actual.SequenceEqual(expectedArgs)&&((TextBlock)w.FindName("Notice")).Text==expected;
+    }
     internal static void Run(Action<bool,string> check)
     {
         var iface=W.Assembly.GetType("CertDesk.Client.IDeskRepository",true)!;
-        foreach(string scenario in new[]{"archived-r1","unsorted-valid","wrong-parent","duplicate-predecessor","wrong-family","wrong-prior-parent","missing-prior-history"}){
+        foreach(string scenario in new[]{"archived-r1","unsorted-valid","wrong-parent","duplicate-predecessor","wrong-family","wrong-prior-parent","missing-prior-history","read-io"}){
             var proxy=DispatchProxy.Create(iface,typeof(RevisionPairFixture));var repo=(RevisionPairFixture)proxy;repo.Scenario=scenario;
             var w=(Window)W.GetConstructors(B).Single(c=>c.GetParameters() is [{ParameterType:var t},_]&&t==iface).Invoke([proxy,null]);
             string current=scenario=="archived-r1"?RevisionPairFixture.R1:RevisionPairFixture.R3;
@@ -83,8 +94,19 @@ internal static class RevisionPairQa
                 check(ReviewVisible(w)&&state!=null,"revision pair unsorted-valid: actual embedded comparison shown");
                 check(state!=null&&Equals(Prop(Prop(state,"Before")!,"Id"),RevisionPairFixture.R2)&&Equals(Prop(Prop(state,"After")!,"Id"),RevisionPairFixture.R3),"revision pair unsorted-valid: exact two revision identities");
                 check(Equals(Field(w,"comparedBeforeRevision"),2)&&Equals(Field(w,"comparedAfterRevision"),3)&&Equals(Field(w,"comparedChangeCount"),1),"revision pair unsorted-valid: actual comparison metric");
+                check(CompletionNotice(w,1),"revision pair unsorted-valid: exact localized completion notice");
             }else{
                 check(!ReviewVisible(w)&&Field(w,"reviewState")==null&&Field(w,"comparedDocId")==null,"revision pair "+scenario+": no invalid comparison or metric published");
+            }
+            if(scenario is "wrong-family" or "read-io"){
+                string failedKey=scenario=="read-io"?"Unknown":"ComparisonBaseInvalid";
+                check(Equals(Field(w,"notice"),failedKey),"revision pair "+scenario+": actual expected failure notice");
+                repo.Scenario="unsorted-valid";
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));((Task)Prop(w,"Last")!).GetAwaiter().GetResult();
+                var valid=Field(w,"reviewState");
+                check(ReviewVisible(w)&&valid!=null&&Equals(Prop(Prop(valid,"Before")!,"Id"),RevisionPairFixture.R2)&&Equals(Prop(Prop(valid,"After")!,"Id"),RevisionPairFixture.R3)&&Equals(Field(w,"comparedChangeCount"),1),"revision pair "+scenario+": successful actual retry exact pair and metric");
+                check(CompletionNotice(w,1),"revision pair "+scenario+": successful actual retry replaces failure with exact localized completion notice");
+                check(repo.Reads.SequenceEqual(new[]{current,RevisionPairFixture.R2,RevisionPairFixture.R2})&&repo.Writes==0,"revision pair "+scenario+": exact retry read sequence and no writes");
             }
             check(repo.Writes==0&&DocId(w)==current&&!w.IsVisible,"revision pair "+scenario+": no writes or unintended selection");
             w.Close();
