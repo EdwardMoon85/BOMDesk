@@ -170,6 +170,45 @@ internal static class Program
    var login=(Window)Activator.CreateInstance(T("CertDesk.Client.CompanyLoginWindow"))!;
    login.ShowActivated=false;login.ShowInTaskbar=false;login.WindowStartupLocation=WindowStartupLocation.Manual;login.Left=-25000;login.Top=-25000;
    try{login.Show();await W(login);Check(Lang()=="en"&&((TextBox)login.FindName("AddressBox")).Text==""&&((PasswordBox)login.FindName("KeyBox")).Password=="","explicit company login uses English, no credential or connection");}finally{login.Close();}
+   VerifyThemeResourceContrast(theme,prefs);
+ }
+ // Resource-level regression only; realized text, screenshots and physical display are separate tests.
+ static void VerifyThemeResourceContrast(Type theme,string prefs)
+ {
+   var current=theme.GetProperty("Current",F)!.GetValue(null) as string??throw new InvalidOperationException("Current theme missing");
+   if(current is not ("light" or "dark"))throw new InvalidOperationException("Unsupported current theme");
+   string preference=Path.Combine(prefs,"theme-v1.json");
+   byte[]? originalPreference=File.Exists(preference)?File.ReadAllBytes(preference):null;
+   string[] roles=["Subtle","Base","Surface","Selection"];
+   ThemeRgb Read(string role)
+   {
+     if(Application.Current.FindResource("tone."+role) is not SolidColorBrush brush||brush.Color.A!=255||brush.Opacity!=1.0)
+       throw new InvalidOperationException("Expected an opaque solid theme brush: "+role);
+     var c=brush.Color;return new(c.R,c.G,c.B);
+   }
+   var original=roles.Select(Read).ToArray();var failures=new List<string>();
+   void Record(bool yes,string label){if(yes)Check(true,label);else{failures.Add(label);Console.WriteLine("FAIL "+label);}}
+   try
+   {
+     foreach(string mode in new[]{"light","dark"})
+     {
+       if(!(bool)Call(theme,"Apply",mode,false)!||!Equals(theme.GetProperty("Current",F)!.GetValue(null),mode))
+         throw new InvalidOperationException("Could not apply exact resource theme: "+mode);
+       var rgb=roles.Select(Read).ToArray();
+       foreach(var result in ThemeResourceContrast.Measure(mode,rgb[0],rgb[1],rgb[2],rgb[3]))
+       {
+         Console.WriteLine("THEME_RESOURCE "+result.Name+" measured="+result.Ratio.ToString("F6",System.Globalization.CultureInfo.InvariantCulture));
+         Record(result.Passed,result.Name);
+       }
+     }
+   }
+   finally
+   {
+     if(!(bool)Call(theme,"Apply",current,false)!)throw new InvalidOperationException("Could not restore original resource theme");
+   }
+   Record(Equals(theme.GetProperty("Current",F)!.GetValue(null),current)&&roles.Select(Read).SequenceEqual(original),"resource contrast QA restores original theme and brush colors");
+   Record(originalPreference==null?!File.Exists(preference):File.Exists(preference)&&File.ReadAllBytes(preference).SequenceEqual(originalPreference),"resource contrast QA does not change generated theme preference");
+   if(failures.Count>0)throw new InvalidOperationException("Theme resource contrast failures "+failures.Count);
  }
  [STAThread] static int Main(string[] args)
  {
