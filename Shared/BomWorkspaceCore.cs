@@ -14,7 +14,13 @@ internal static class BomWorkspaceCore{
  internal sealed record AccessEntry(bool CanEdit,bool Archived);
  internal static void Init(Db db){db.Exec("CREATE TABLE IF NOT EXISTS bom_revision_links(project_id TEXT PRIMARY KEY REFERENCES projects(id),family_id TEXT NOT NULL REFERENCES projects(id),parent_id TEXT NOT NULL UNIQUE REFERENCES projects(id),rev INTEGER NOT NULL,reason TEXT NOT NULL,at TEXT NOT NULL, UNIQUE(family_id,rev))");db.Exec("CREATE TABLE IF NOT EXISTS bom_source_drawing(part_id TEXT PRIMARY KEY REFERENCES parts(id),drawing TEXT NOT NULL)");db.Exec("INSERT OR IGNORE INTO bom_source_drawing(part_id,drawing) SELECT id,drawing FROM parts");}
  static string Time()=>DateTime.UtcNow.ToString("O");
- const string Columns="p.id,p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing),COALESCE(q.quantity,''),COALESCE(q.unit,''),COALESCE(q.issue,''),p.version";
+ // The same exact seven-field persisted projection is used for copied rows, saved output and catalog reuse.
+ const string CatalogProjection="p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing)";
+ const string CatalogRawEquals="CAST(p.number AS BLOB)=CAST(e.f0 AS BLOB) AND CAST(p.name AS BLOB)=CAST(e.f1 AS BLOB) AND "+
+  "CAST(p.vendor AS BLOB)=CAST(e.f2 AS BLOB) AND CAST(p.model AS BLOB)=CAST(e.f3 AS BLOB) AND "+
+  "CAST(p.kind AS BLOB)=CAST(e.f4 AS BLOB) AND CAST(p.revision AS BLOB)=CAST(e.f5 AS BLOB) AND "+
+  "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(e.f6 AS BLOB)";
+ const string Columns="p.id,"+CatalogProjection+",COALESCE(q.quantity,''),COALESCE(q.unit,''),COALESCE(q.issue,''),p.version";
  static Row Read(Db.Statement r)=>new(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6),r.Text(7),r.Text(8),r.Text(9),r.Text(10),r.Integer(11));
  static Fields AsFields(Row r)=>new(r.Number,r.Name,r.Vendor,r.Model,r.Kind,r.Revision,r.Drawing,r.Quantity,r.Unit);
  static Snapshot? Load(Db db,string id){
@@ -60,10 +66,7 @@ internal static class BomWorkspaceCore{
     "WITH expected(row_id,row_version,check_version,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9) AS (VALUES "+values+") "+
     "SELECT COUNT(*) FROM expected e WHERE (SELECT COUNT(*) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id "+
     "WHERE p.id=e.row_id AND p.project_id=? AND (e.check_version=0 OR p.version=e.row_version) AND CAST(p.id AS BLOB)=CAST(e.row_id AS BLOB) AND CAST(p.project_id AS BLOB)=CAST(? AS BLOB) AND "+
-    "CAST(p.number AS BLOB)=CAST(e.f0 AS BLOB) AND CAST(p.name AS BLOB)=CAST(e.f1 AS BLOB) AND "+
-    "CAST(p.vendor AS BLOB)=CAST(e.f2 AS BLOB) AND CAST(p.model AS BLOB)=CAST(e.f3 AS BLOB) AND "+
-    "CAST(p.kind AS BLOB)=CAST(e.f4 AS BLOB) AND CAST(p.revision AS BLOB)=CAST(e.f5 AS BLOB) AND "+
-    "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(e.f6 AS BLOB) AND "+
+    CatalogRawEquals+" AND "+
     "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(e.f7 AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(e.f8 AS BLOB)"+
     // Saved output uses only the nine Fields; revision copying also retains its exact stored diagnostic.
     (includeQuantityIssue?" AND CAST(COALESCE(q.issue,'') AS BLOB)=CAST(e.f9 AS BLOB)":"")+")=1",r=>r.Integer(0),args.ToArray()).Single();
@@ -142,12 +145,28 @@ internal static class BomWorkspaceCore{
   object[] args=[];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE(b.family_id,p.id))";args=[u.Account];}
   return new StoreResult<ProjectEntry[]>(200,db.Query(sql+" ORDER BY p.created DESC,p.id",r=>new ProjectEntry(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3)),args).ToArray());
  });
+ // Catalog groups are an exact copy projection of the selected source snapshot.
+ // Only verify the returned representatives; no raw hex/materialization or global decoder changes.
+ static bool MatchesRawCatalogRows(Db db,(long RowId,Catalog Fields)[] rows){
+  foreach(var batch in rows.Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?,?,?,?,?,?,?,?)"));var args=new List<object>(batch.Length*8);
+   foreach(var row in batch){var f=row.Fields;args.AddRange(new object[]{row.RowId,f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing});}
+   var count=db.Query("WITH expected(row_id,f0,f1,f2,f3,f4,f5,f6) AS (VALUES "+values+") "+
+    "SELECT COUNT(*) FROM expected e WHERE (SELECT COUNT(*) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id "+
+    "WHERE p.rowid=e.row_id AND "+CatalogRawEquals+")=1",r=>r.Integer(0),args.ToArray()).Single();
+   if(count!=batch.Length)return false;
+  }
+  return true;
+ }
  internal static StoreResult<Catalog[]> FindCatalog(string file,Func<Db,StorageActor?> auth,string? term)=>StorageAccess.Read(file,auth,(db,u)=>{
   var q=(term??"").Trim();if(q.Length is 0 or >120)return new StoreResult<Catalog[]>(400,null,"검색할 품목을 입력하세요.");
   // Visit current projects first, reuse ix_parts_project, deduplicate the seven displayed fields.
   // MIN(rowid) preserves the first-row order among equal existing sort keys at LIMIT 100.
-  string sql="SELECT p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) FROM projects active CROSS JOIN parts p ON p.project_id=active.id LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links archived WHERE archived.parent_id=active.id) AND instr(lower(p.number||' '||p.name||' '||p.vendor||' '||p.model),lower(?))>0";
+  string sql="SELECT "+CatalogProjection+",MIN(p.rowid) FROM projects active CROSS JOIN parts p ON p.project_id=active.id LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links archived WHERE archived.parent_id=active.id) AND instr(lower(p.number||' '||p.name||' '||p.vendor||' '||p.model),lower(?))>0";
   object[] args=[q];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE((SELECT b.family_id FROM bom_revision_links b WHERE b.project_id=active.id),active.id))";args=[q,u.Account];}
-  return new StoreResult<Catalog[]>(200,db.Query(sql+" GROUP BY p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) ORDER BY p.number COLLATE BINARY,p.vendor COLLATE BINARY,p.model COLLATE BINARY,p.revision COLLATE BINARY,p.name,MIN(p.rowid) LIMIT 100",r=>new Catalog(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6)),args).ToArray());
+  var rows=db.Query(sql+" GROUP BY "+CatalogProjection+" ORDER BY p.number COLLATE BINARY,p.vendor COLLATE BINARY,p.model COLLATE BINARY,p.revision COLLATE BINARY,p.name,MIN(p.rowid) LIMIT 100",
+   r=>(RowId:r.Integer(7),Fields:new Catalog(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6))),args).ToArray();
+  if(!MatchesRawCatalogRows(db,rows))return new StoreResult<Catalog[]>(400,null,"Original catalog text could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+  return new StoreResult<Catalog[]>(200,rows.Select(row=>row.Fields).ToArray());
  });
 }
