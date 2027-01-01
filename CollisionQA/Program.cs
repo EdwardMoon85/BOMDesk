@@ -195,6 +195,7 @@ class Program
         DraftStateQa.Run(Check);
         DraftRowTransactionQa.Run(Check);
         MultilineStorageQa.Run(args[0],Check);
+        XlsxCoordinateQa.Run(typeof(BomDeskWindow).Assembly,Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
