@@ -11,6 +11,7 @@ internal static class XlsxBom
 {
     internal const int MaxFileBytes=BomImportLimits.MaxXlsxFileBytes;
     const int MaxPartBytes=BomImportLimits.MaxXlsxPartBytes, MaxExpandedBytes=BomImportLimits.MaxXlsxExpandedBytes;
+    const int MaxWorksheetRow=1_048_576;
     static readonly XNamespace P="http://schemas.openxmlformats.org/package/2006/relationships";
     static readonly XNamespace T="http://schemas.openxmlformats.org/package/2006/content-types";
     const string OfficeR="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -109,12 +110,24 @@ internal static class XlsxBom
     {
         var allRows=sheet.Element(ns+"sheetData")?.Elements(ns+"row");
         if(allRows==null)return null;
-        int[]? columns=null; StringBuilder? csv=null; int index=0,count=0;
+        int[]? columns=null; StringBuilder? csv=null; int index=0,count=0,previousRow=0;
         foreach(var row in allRows)
         {
             if(++index>BomImportLimits.MaxPhysicalRows)throw Bad("BOM 시트의 전체 행이 너무 많습니다.");
-            var cells=Cells(row,ns);
-            var rowLabel=(string?)row.Attribute("r")??index.ToString(CultureInfo.InvariantCulture);
+            // Explicit coordinates identify the same physical row; never combine
+            // cells addressed to different rows or silently reuse an earlier row.
+            int? rowNumber=null;
+            if((string?)row.Attribute("r") is string declared){
+                if(!int.TryParse(declared,NumberStyles.Integer,CultureInfo.InvariantCulture,out int parsed)||
+                    parsed<1||parsed>MaxWorksheetRow)throw Bad("XLSX 행 주소가 잘못됐습니다.");
+                rowNumber=parsed;
+            }
+            var cells=Cells(row,ns,ref rowNumber);
+            int currentRow=rowNumber??previousRow+1;
+            if(currentRow<=previousRow||currentRow>MaxWorksheetRow)
+                throw Bad("XLSX 행 주소가 중복되거나 순서 또는 범위를 벗어납니다.");
+            previousRow=currentRow;
+            var rowLabel=currentRow.ToString(CultureInfo.InvariantCulture);
             if(columns==null)
             {
                 if(index>25)return null;
@@ -162,7 +175,7 @@ internal static class XlsxBom
         return csv!.ToString();
     }
 
-    static Dictionary<int,XElement> Cells(XElement row,XNamespace ns)
+    static Dictionary<int,XElement> Cells(XElement row,XNamespace ns,ref int? rowNumber)
     {
         var fields=new Dictionary<int,XElement>();
         int last=0;
@@ -174,7 +187,11 @@ internal static class XlsxBom
             {
                 int i=0;
                 while(i<a.Length&&a[i] is >= 'A' and <= 'Z'&&i<3){col=col*26+a[i]-'A'+1;i++;}
-                if(i==0||i==a.Length||!a[i..].All(char.IsAsciiDigit)||col>16384)throw Bad("XLSX 셀 주소가 잘못됐습니다.");
+                if(i==0||i==a.Length||!a[i..].All(char.IsAsciiDigit)||col>16384||
+                    !int.TryParse(a.AsSpan(i),NumberStyles.None,CultureInfo.InvariantCulture,out int cellRow)||
+                    cellRow<1||cellRow>MaxWorksheetRow)throw Bad("XLSX 셀 주소가 잘못됐습니다.");
+                if(rowNumber is int expected&&cellRow!=expected)throw Bad("XLSX 행과 셀 주소가 일치하지 않습니다.");
+                rowNumber=cellRow;
             }
             else col=last+1;
             if(col>16384||!fields.TryAdd(col,c))throw Bad("XLSX 셀 주소가 중복되거나 범위를 벗어납니다.");
