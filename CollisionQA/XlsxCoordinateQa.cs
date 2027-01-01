@@ -80,4 +80,67 @@ internal static class XlsxCoordinateQa
             check(passed,"xlsx coordinates "+(import?"import":"legacy")+": "+scenario.Name);
         }
     }
+    // Additional notice-contract checks run after the existing storage assertions.
+    // The original coordinate acceptance/output tests and their verdict order remain unchanged.
+    internal static void RunNoticeContract(Assembly product,Action<bool,string> check)
+    {
+        const BindingFlags F=BindingFlags.Static|BindingFlags.NonPublic;
+        const string coordinateImport="ImportWorksheetCoordinates";
+        const string coordinateCompare="ComparisonFileWorksheetCoordinates";
+        const string genericCompare="ComparisonFileInvalid";
+        var decoder=product.GetType("CertDesk.Client.XlsxBom",true)!;
+        var intake=product.GetType("CertDesk.Client.BomFileIntake",true)!;
+        var classify=intake.GetMethod("TryNotice",F)!;
+        var compare=intake.GetMethod("ComparisonNotice",F);
+        (bool recognized,string import) ImportNotice(InvalidDataException error)
+        {
+            object?[] a=[error,null];bool found=(bool)classify.Invoke(null,a)!;
+            return(found,a[1]?.ToString()??"");
+        }
+        string CompareNotice(InvalidDataException error)=>compare?.Invoke(null,[error])?.ToString()??"";
+        XElement Formula(XElement row,int column)
+        {
+            row.Elements(S+"c").ElementAt(column).AddFirst(new XElement(S+"f","1+1"));
+            return row;
+        }
+        (string label,Func<MemoryStream> input,string legacy,string importer)[] cases=[
+            ("declared row",()=>Book(Head(),DeclaredRow(Part(),"bad")),coordinateImport,coordinateImport),
+            ("descending row",()=>Book(Head(),Part(9,9),Part(3,3,"4")),coordinateImport,coordinateImport),
+            ("invalid cell row suffix",()=>Book(Head(),CellAddress(Part(),0,"A0")),coordinateImport,coordinateImport),
+            ("conflicting row and cell",()=>Book(Head(),CellAddress(Part(),0,"A9")),coordinateImport,coordinateImport),
+            ("duplicate cell column",()=>Book(Head(),CellAddress(Part(),1,"A2")),coordinateImport,coordinateImport),
+            ("missing BOM header",()=>Book(Part(1,1)),"",""),
+            ("ordinary data cell formula",()=>Book(Head(),Formula(Part(),1)),"",""),
+            ("empty BOM rows",()=>Book(Head()),"",""),
+            ("recognized formula header",()=>Book(Formula(Head(),7),Part()),"","ImportFormulaHeader")
+        ];
+        foreach(var c in cases)foreach(bool import in new[]{false,true}){
+            string expected=import?c.importer:c.legacy;
+            string method=import?"ReadForImport":"Read";
+            using var input=c.input();
+            InvalidDataException? error=null;
+            try{decoder.GetMethod(method,F,null,[typeof(Stream)],null)!.Invoke(null,[input]);}
+            catch(TargetInvocationException ex)when(ex.InnerException is InvalidDataException bad){error=bad;}
+            var actual=error==null?(false,""):ImportNotice(error);
+            check(error!=null&&actual.Item1==(expected.Length>0)&&actual.Item2==expected,
+                "xlsx notice contract "+(import?"import":"legacy")+" "+c.label+": exact typed or generic classification");
+        }
+        var tag=intake.GetMethod("Tag",F)!;
+        var issue=intake.GetNestedType("Issue",BindingFlags.NonPublic)!;
+        foreach(var pair in new[]{
+            (Name:"Utf8",Expected:"ComparisonFileUtf8Required"),
+            (Name:"FormulaHeader",Expected:"ComparisonFileFormulaHeader"),
+            (Name:"WorksheetCoordinates",Expected:coordinateCompare)}){
+            var error=new InvalidDataException("Fictional reason; never used as a classifier");
+            bool found=Enum.TryParse(issue,pair.Name,out var value);
+            if(found)tag.Invoke(null,[error,value]);
+            check(found&&CompareNotice(error)==pair.Expected,
+                "xlsx notice contract central comparison map "+pair.Name);
+        }
+        var untagged=new InvalidDataException("ImportWorksheetCoordinates");
+        var plain=ImportNotice(untagged);
+        check(!plain.recognized&&plain.import==""&&CompareNotice(untagged)==genericCompare,
+            "xlsx notice contract untagged misleading text remains generic");
+    }
+
 }
