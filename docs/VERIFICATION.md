@@ -17,3 +17,16 @@ The [published release notes](https://github.com/EdwardMoon85/BOMDesk/releases/t
 - ZIP SHA-256: `39942c7c0ff15e9068332cef451186429620703c580c13ec3c4467bceda12ac4` (also reported by GitHub for the uploaded asset).
 
 This is a framework-dependent, unsigned portable preview. Install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) on Windows x64 if needed, extract all files, and run `CertDesk.Client.exe`. Ordinary local use requires no SDK, account or server. A matching checksum verifies the archive's integrity, not a digital signature or publisher identity. The reported checks do not certify a company deployment, network service, CAD/SOLIDWORKS integration or a new backup/restore run.
+
+## v0.1.2-preview — Release verification
+
+- Source: `b60d5e5b38f1ea5844e8fc65dc066cdb5fd5d5a1`.
+- Package: [`BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip`](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.2-preview/BOMDesk-Windows-x64-FrameworkDependent-b60d5e5b-v0.1.2-preview.zip) (393,080 bytes).
+- ZIP SHA-256: `f7284e9b3eb66068236944568b2b8ac1e703fad9aa47ddf684373bc1da69faea`.
+- Windows x64 portable, unsigned, framework-dependent .NET 10 Windows Desktop Runtime (x64). The .NET SDK is not required to run this client.
+- Full WPF Release build: Client, CollisionQA and DrawingQA built in Windows x64 Release with 0 warnings and 0 errors, using SDK 10.0.403 and the verified Microsoft win-x64 apphost pack 10.0.14.
+- Save/readback, drawing storage and actual WPF preview regression: 183/183 checks passed both before packaging and against the exact extracted runtime: 105 save/import/navigation checks, 14 generated drawing/storage checks and 64 actual WPF drawing interactions.
+- Packaged executable checks: The extracted CertDesk.Client.exe returned exit code 0 in --bom-local-check mode on a synthetic SQLite database. Actual drawing UI tests used the exact extracted DLL in a separate, non-input Windows desktop; a full packaged executable GUI startup was not certified.
+- ZIP extraction: 13/13 archived files matched after extraction and after testing; the internal release manifest covers 11 payload files, and SHA256SUMS.txt covers those files plus the manifest. The executable and managed DLL are x64, the package is unsigned, and the managed DLL contains no CodeView record. The official .NET 10.0.14 host-pack license/third-party notices and exact apphost template were verified.
+
+All tests described here used isolated generated data. Actual WPF drawing checks loaded the exact DLL from the extracted package in a separate non-input desktop; they are not a test of every picker or external viewer. No real company deployment, network service, physical ReFS, external CAD viewer compatibility or signed installer is certified.
