@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.8-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.8-preview/BOMDesk-Windows-x64-FrameworkDependent-be33d9bf-v0.1.8-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview)
+**[Download v0.1.9-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.9-preview/BOMDesk-Windows-x64-FrameworkDependent-563170c3-v0.1.9-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.8: The confirmed-empty workspace now offers the sample directly; Refresh recovers an exact saved sample revision without creating another. Compact status and backup controls remain reachable. Unchanged Local Notes no longer invalidate drawing links; obsolete catalog search failures cannot override current results. Modern comparison reports localize generated metadata while retaining the original nine source fields. Saved-revision review verifies the recorded immediate parent, removes stale results after failed revalidation, and local file comparison gives filename-specific validation instead of a false result. Both saved and local-file comparisons now report successful completion and the actual difference count after a valid retry, while pending saved-receipt notices keep priority. [Previous preview (v0.1.5)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.5-preview).
+New in v0.1.9: Reverting an existing draft to its original values no longer prompts for an unnecessary revision. Cell and row cancellation restore their respective pre-edit values. Unchanged imported multiline text can be retained during another field edit; revision saves reject unverifiable original data while keeping the draft. Older revisions remain read-only when a recorded successor exists, even with gaps in historical revision numbers. Long item details and dialog titles can scroll while core actions remain reachable. [Previous preview (v0.1.8)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview).
 
 ## See it in action (45 seconds)
 
@@ -43,10 +43,10 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-be33d9bf-v0.1.8-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-563170c3-v0.1.9-preview.zip"
 ```
 
-For v0.1.8-preview, the expected SHA-256 is `f71265918fefebbfd5883e86161bae76c8ae5b7d3717077a7f6dc14ee755f282`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.9-preview, the expected SHA-256 is `c25f37fce154cb20745cbd80f7e1a95222c64deb38cf03c73b1fb219dd08456f`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## The workspace
 
@@ -57,7 +57,7 @@ For v0.1.8-preview, the expected SHA-256 is `f71265918fefebbfd5883e86161bae76c8a
 ## What you can do
 
 - **Manage BOMs:** create, import, search and edit equipment or project BOMs, with a reusable item catalog.
-- **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit.
+- **Track revisions:** edit a draft, save it as a new revision with a reason, and keep previous revisions intact. Conflicting saves are rejected instead of overwriting another edit. Revert all changes in an existing draft to return to its clean editing state without saving another revision. If the original saved data cannot be verified exactly, the save is rejected and the draft is kept; check a known-good backup.
 - **Compare changes:** review the selected saved revision against its immediate predecessor inside the main workspace; filter the real change groups, search both revisions, and inspect exact before/after values. In local file comparisons, omitted optional fields are distinguished from explicit blank cells. Open the separate comparison report or compare two local files when needed. If a selected local BOM file has invalid structure, UTF-8 or formula headers, the notice names that file and explains what to correct; a previously verified saved-revision comparison stays intact. On a successful local file comparison, the status reports the actual difference count without replacing the selected saved-revision comparison or its metrics. **Export comparison** writes the complete comparison, including unchanged groups, into a separate 16-column report. Generated report captions follow the selected language; source values are not translated.
 - **Exchange CSV and XLSX:** import UTF-8 CSV or macro-free XLSX with English or Korean headers, retain canonical part values, and export the entire saved BOM in the selected language. CSV/XLSX are for nine-field BOM exchange, not complete database backup; see [file format and repeated rows](docs/FILE-FORMAT.md).
 - **Work locally:** no login, server or Internet connection is needed for ordinary local use. Back up the local database, or opt into a separately configured Windows HTTPS server for authorized shared work.
