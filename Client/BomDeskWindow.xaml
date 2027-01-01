@@ -37,8 +37,8 @@
 <Border DockPanel.Dock="Bottom" Background="{DynamicResource tone.Status}" BorderBrush="{DynamicResource tone.Line}" BorderThickness="0,1,0,0" Padding="14,7">
   <DockPanel>
     <TextBlock x:Name="AuthorCredit" DockPanel.Dock="Right" Text="by Edwardmoon85" Foreground="{DynamicResource tone.Muted}" FontSize="11" Margin="18,0,0,0" VerticalAlignment="Center"/>
-    <TextBlock x:Name="ScopeStatus" DockPanel.Dock="Right" Text="{DynamicResource ui.Local}" Foreground="{DynamicResource tone.Good}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-    <TextBlock x:Name="Notice" Text="{DynamicResource ui.Ready}" Foreground="{DynamicResource tone.Ink}" TextTrimming="CharacterEllipsis"/>
+    <TextBlock x:Name="ScopeStatus" DockPanel.Dock="Right" Text="{DynamicResource ui.Local}" Foreground="{DynamicResource tone.Good}" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <TextBlock x:Name="Notice" Text="{DynamicResource ui.Ready}" Foreground="{DynamicResource tone.Ink}" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
 </Border>
 <Grid>
