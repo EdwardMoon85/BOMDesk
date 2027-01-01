@@ -5,7 +5,50 @@ internal static class DeskDialogs{
  static Button Btn(string key)=>new(){Content=UiText.Get(key),Padding=new Thickness(13,5,13,5),Margin=new Thickness(3),MinHeight=31};
  static TextBlock Label(string s)=>new(){Text=s,Margin=new Thickness(2,4,2,8),TextWrapping=TextWrapping.Wrap};
  internal static string? Prompt(Window owner,string key,string hint){var w=Shell(owner,key,472,225);var b=new StackPanel{Margin=new Thickness(17)};b.Children.Add(Label(UiText.Get(key)));bool keyHint=hint=="ReasonHint";var box=new TextBox{Text=keyHint?"":hint,MaxLength=key=="Reason"?160:120,Padding=new Thickness(6),MinHeight=32};b.Children.Add(box);if(keyHint)b.Children.Add(Label(UiText.Get(hint)));var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};var ok=Btn("Ok");ok.IsDefault=true;ok.Click+=(_,_)=>{if(box.Text.Trim().Length>0)w.DialogResult=true;};var no=Btn("Back");no.IsCancel=true;buttons.Children.Add(no);buttons.Children.Add(ok);b.Children.Add(buttons);w.Content=b;w.Loaded+=(_,_)=>{box.Focus();box.SelectAll();};return w.ShowDialog()==true?box.Text.Trim():null;}
- internal static ImportDecision? Collision(Window owner,string name,ImportCollision c,bool keepDraft=false){var w=Shell(owner,"NoDuplicate",505,330);var p=new DockPanel{Margin=new Thickness(14)};var label=Label(UiText.Get(keepDraft?"DuplicateDraftHint":"NoDuplicate"));DockPanel.SetDock(label,Dock.Top);p.Children.Add(label);var list=new ListBox{ItemsSource=c.Projects,DisplayMemberPath="Name",SelectedIndex=0};var footer=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(footer,Dock.Bottom);p.Children.Add(footer);ImportDecision? decision=null;var open=Btn("Open");open.Click+=(_,_)=>{if(list.SelectedItem is ExistingBom b){decision=new(b.Id,null);w.DialogResult=true;}};var other=Btn("NewName");other.Click+=(_,_)=>{string? n=Prompt(w,"NamePrompt",name);if(n!=null&&n!=name){decision=new(null,n);w.DialogResult=true;}};var close=Btn("Back");close.IsCancel=true;if(!keepDraft)footer.Children.Add(open);footer.Children.Add(other);footer.Children.Add(close);p.Children.Add(list);w.Content=p;w.ShowDialog();return decision;}
+ internal static ImportDecision? Collision(Window owner,string name,ImportCollision c,bool keepDraft=false){
+  var w=Shell(owner,"CollisionTitle",505,380);w.MinHeight=340;
+  var p=new DockPanel{Margin=new Thickness(14)};
+  var label=Label(UiText.Get(keepDraft?"DuplicateDraftHint":"CollisionChooseExisting"));DockPanel.SetDock(label,Dock.Top);p.Children.Add(label);
+  if(c.More){var more=Label(UiText.Get("CollisionMore"));DockPanel.SetDock(more,Dock.Top);p.Children.Add(more);}
+  var list=CollisionList(c,keepDraft);
+  var footer=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(footer,Dock.Bottom);p.Children.Add(footer);
+  ImportDecision? decision=null;var open=Btn("Open");open.IsEnabled=!keepDraft&&list.SelectedItem is ExistingBom;
+  list.SelectionChanged+=(_,_)=>open.IsEnabled=!keepDraft&&list.SelectedItem is ExistingBom;
+  open.Click+=(_,_)=>{if(!keepDraft&&list.SelectedItem is ExistingBom b){decision=new(b.Id,null);w.DialogResult=true;}};
+  var other=Btn("NewName");other.Click+=(_,_)=>{string? n=Prompt(w,"NamePrompt",name);if(n!=null&&n!=name){decision=new(null,n);w.DialogResult=true;}};
+  var close=Btn("Back");close.IsCancel=true;if(!keepDraft)footer.Children.Add(open);footer.Children.Add(other);footer.Children.Add(close);p.Children.Add(list);w.Content=p;w.ShowDialog();return decision;
+ }
+ // Existing identity metadata is shown independently; no inferred family or revision.
+ static ListBox CollisionList(ImportCollision c,bool keepDraft){
+  var list=new ListBox{ItemsSource=c.Projects,HorizontalContentAlignment=HorizontalAlignment.Stretch,SelectedIndex=!keepDraft&&!c.More&&c.Projects.Length==1?0:-1};
+  ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+  var border=new FrameworkElementFactory(typeof(Border));border.SetValue(Border.PaddingProperty,new Thickness(6,4,4,4));border.SetValue(Border.BorderThicknessProperty,new Thickness(0,0,0,1));border.SetResourceReference(Border.BorderBrushProperty,"tone.Line");
+  var fields=new FrameworkElementFactory(typeof(StackPanel));border.AppendChild(fields);
+  fields.AppendChild(CatalogField("Name","CollisionName",null,true));
+  fields.AppendChild(CatalogField("Created","CollisionCreated"));
+  fields.AppendChild(CatalogField("Id","CollisionId"));
+  list.ItemTemplate=new DataTemplate{VisualTree=border};return list;
+ }
+ // The sample cache already contains latest visible family heads; choose one exact current ID without importing.
+ internal static string? ChooseSample(Window owner,DeskProject[] matches){
+  var w=Shell(owner,"CollisionTitle",505,380);w.MinHeight=340;
+  var p=new DockPanel{Margin=new Thickness(14)};
+  var hint=Label(UiText.Get("SampleChooseExisting"));DockPanel.SetDock(hint,Dock.Top);p.Children.Add(hint);
+  var list=new ListBox{ItemsSource=matches,HorizontalContentAlignment=HorizontalAlignment.Stretch,SelectedIndex=-1};
+  ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+  var border=new FrameworkElementFactory(typeof(Border));border.SetValue(Border.PaddingProperty,new Thickness(6,4,4,4));border.SetValue(Border.BorderThicknessProperty,new Thickness(0,0,0,1));border.SetResourceReference(Border.BorderBrushProperty,"tone.Line");
+  var fields=new FrameworkElementFactory(typeof(StackPanel));border.AppendChild(fields);
+  fields.AppendChild(CatalogField("Name","CollisionName",null,true));
+  var meta=new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.UniformGrid));meta.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty,2);
+  meta.AppendChild(CatalogField("Revision","CollisionBomRevision"));meta.AppendChild(CatalogField("RowCount","CollisionRowCount"));fields.AppendChild(meta);
+  fields.AppendChild(CatalogField("Id","CollisionId"));list.ItemTemplate=new DataTemplate{VisualTree=border};
+  var footer=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(footer,Dock.Bottom);p.Children.Add(footer);
+  string? selected=null;var open=Btn("Open");open.IsEnabled=false;
+  list.SelectionChanged+=(_,_)=>open.IsEnabled=list.SelectedItem is DeskProject;
+  open.Click+=(_,_)=>{if(list.SelectedItem is DeskProject item){selected=item.Id;w.DialogResult=true;}};
+  var close=Btn("Back");close.IsCancel=true;footer.Children.Add(open);footer.Children.Add(close);
+  p.Children.Add(list);w.Content=p;return w.ShowDialog()==true?selected:null;
+ }
  // Keep the seven values independently identifiable; the selected item is still the original CatalogRow.
  sealed class CatalogFieldDisplay(string key,bool tooltip=false,bool singleLine=false):IValueConverter{
   public object Convert(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture){
