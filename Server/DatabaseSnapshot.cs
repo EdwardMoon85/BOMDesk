@@ -13,7 +13,7 @@ internal static class DatabaseSnapshot{
   }
   static InvalidOperationException Wrong()=>new("CERTDESK_DB_SCHEMA_MISMATCH: CertDesk 부품·이력 DB 형식이 아닙니다. 기존 파일을 그대로 두고 올바른 백업이나 새 파일 이름을 선택하세요.");
   // The pre-BOMDesk review DB may have neither additive table. If present, validate both before accepting a restore.
-  var bd=db.Query("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('bom_revision_links','bom_source_drawing')",r=>r.Text(0));if(bd.Count!=0){if(bd.Count!=2)throw Wrong();Table("bom_revision_links","project_id","TEXT","family_id","parent_id","rev","reason","at");Table("bom_source_drawing","part_id","TEXT","drawing");Ref("bom_source_drawing","part_id","parts","id");Ref("bom_revision_links","project_id","projects","id");Ref("bom_revision_links","parent_id","projects","id");}
+  var bd=db.Query("SELECT name FROM sqlite_schema WHERE name COLLATE NOCASE IN ('bom_revision_links','bom_source_drawing')",r=>r.Text(0));if(bd.Count!=0){if(bd.Count!=2)throw Wrong();Table("bom_revision_links","project_id","TEXT","family_id","parent_id","rev","reason","at");Table("bom_source_drawing","part_id","TEXT","drawing");Ref("bom_source_drawing","part_id","parts","id");Ref("bom_revision_links","project_id","projects","id");Ref("bom_revision_links","parent_id","projects","id");}
   Table("projects","id","TEXT","name","created");
   Table("parts","id","TEXT","project_id","number","name","vendor","model","kind","revision","evidence","drawing","state","version");
   Table("history","id","INTEGER","project_id","part_id","version","event","at");
