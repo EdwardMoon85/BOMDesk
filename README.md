@@ -4,11 +4,11 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.9-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.9-preview/BOMDesk-Windows-x64-FrameworkDependent-563170c3-v0.1.9-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview)
+**[Download v0.1.10-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.10-preview/BOMDesk-Windows-x64-FrameworkDependent-7b64e26b-v0.1.10-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.10-preview)
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.9: Reverting an existing draft to its original values no longer prompts for an unnecessary revision. Cell and row cancellation restore their respective pre-edit values. Unchanged imported multiline text can be retained during another field edit; revision saves reject unverifiable original data while keeping the draft. Older revisions remain read-only when a recorded successor exists, even with gaps in historical revision numbers. Long item details and dialog titles can scroll while core actions remain reachable. [Previous preview (v0.1.8)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview).
+New in v0.1.10: Saved local BOM exports and revision comparisons verify the saved rows and fields used in the result. Conflicting or invalid Excel row/cell addresses are rejected while valid sparse worksheets and repeated part numbers remain supported. Local Notes verify the existing values before saving an edit. If verification fails, the entered edits remain and the attempted save leaves the stored row unchanged. [Previous preview (v0.1.9)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview) · [v0.1.8](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview).
 
 ## The workspace
 
@@ -49,10 +49,10 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-563170c3-v0.1.9-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-7b64e26b-v0.1.10-preview.zip"
 ```
 
-For v0.1.9-preview, the expected SHA-256 is `c25f37fce154cb20745cbd80f7e1a95222c64deb38cf03c73b1fb219dd08456f`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.10-preview, the expected SHA-256 is `ccbee397df14fff0d2adc9a1d749aa08aab5637ffeb54bdee55bc110b364cd7b`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.10-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## What you can do
 
