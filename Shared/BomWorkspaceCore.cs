@@ -140,10 +140,39 @@ internal static class BomWorkspaceCore{
   var role=u.Account==null?"editor":StorageAccess.Role(db,u.Account,family);if(role==null)return new(403,null);
   bool archived=db.Query("SELECT 1 FROM bom_revision_links WHERE parent_id=?",r=>r.Integer(0),id).Count!=0;return new(200,new AccessEntry(role=="editor",archived));
  });
- internal static StoreResult<ProjectEntry[]> Projects(string file,Func<Db,StorageActor?> auth)=>StorageAccess.Read(file,auth,(db,u)=>{
-  string sql="SELECT p.id,COALESCE((SELECT q.name FROM projects q WHERE q.id=b.family_id),p.name),COALESCE(b.rev,1),(SELECT COUNT(*) FROM parts x WHERE x.project_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links z WHERE z.parent_id=p.id)";
-  object[] args=[];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE(b.family_id,p.id))";args=[u.Account];}
-  return new StoreResult<ProjectEntry[]>(200,db.Query(sql+" ORDER BY p.created DESC,p.id",r=>new ProjectEntry(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3)),args).ToArray());
+ const string ProjectDisplayName="COALESCE((SELECT q.name FROM projects q WHERE q.id=b.family_id),p.name)";
+ static (string Where,object[] Args) ProjectScope(StorageActor u){
+  string where="NOT EXISTS(SELECT 1 FROM bom_revision_links z WHERE z.parent_id=p.id)";
+  object[] args=[];if(u.Account!=null){where+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE(b.family_id,p.id))";args=[u.Account];}
+  return (where,args);
+ }
+ static ProjectEntry[] ReadProjectEntries(Db db,(string Where,object[] Args) scope){
+  string sql="SELECT p.id,"+ProjectDisplayName+",COALESCE(b.rev,1),(SELECT COUNT(*) FROM parts x WHERE x.project_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE "+scope.Where;
+  return db.Query(sql+" ORDER BY p.created DESC,p.id",r=>new ProjectEntry(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3)),scope.Args).ToArray();
+ }
+ internal static StoreResult<ProjectEntry[]> Projects(string file,Func<Db,StorageActor?> auth)=>StorageAccess.Read(file,auth,(db,u)=>
+  new StoreResult<ProjectEntry[]>(200,ReadProjectEntries(db,ProjectScope(u))));
+ // The local Sample action may automatically open a matching current head. Verify only its decoded
+ // name matches, using the same transaction, effective family title and eligible current-head scope.
+ // A decoded ID alias cannot refer to another eligible exact match: duplicate decoded IDs fail first.
+ static bool MatchesRawSampleProjects(Db db,(string Where,object[] Args) scope,ProjectEntry[] matches,string name){
+  if(matches.Select(p=>p.Id).Distinct(StringComparer.Ordinal).Count()!=matches.Length)return false;
+  foreach(var batch in matches.Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?)"));var args=new List<object>(batch.Length+1+scope.Args.Length);
+   args.AddRange(batch.Select(p=>p.Id));args.Add(name);args.AddRange(scope.Args);
+   var count=db.Query("WITH expected(id) AS (VALUES "+values+") "+
+    "SELECT COUNT(*) FROM expected e WHERE (SELECT COUNT(*) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id "+
+    "WHERE p.id=e.id AND CAST(p.id AS BLOB)=CAST(e.id AS BLOB) AND CAST("+ProjectDisplayName+" AS BLOB)=CAST(? AS BLOB) AND "+scope.Where+")=1",
+    r=>r.Integer(0),args.ToArray()).Single();
+   if(count!=batch.Length)return false;
+  }
+  return true;
+ }
+ internal static StoreResult<ProjectEntry[]> ProjectsForSample(string file,Func<Db,StorageActor?> auth,string name)=>StorageAccess.Read(file,auth,(db,u)=>{
+  var scope=ProjectScope(u);var projects=ReadProjectEntries(db,scope);
+  if(!MatchesRawSampleProjects(db,scope,projects.Where(p=>p.Name==name).ToArray(),name))
+   return new StoreResult<ProjectEntry[]>(400,null,"A matching saved BOM name could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+  return new StoreResult<ProjectEntry[]>(200,projects);
  });
  // Catalog groups are an exact copy projection of the selected source snapshot.
  // Only verify the returned representatives; no raw hex/materialization or global decoder changes.

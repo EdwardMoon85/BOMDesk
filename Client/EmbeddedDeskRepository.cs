@@ -6,6 +6,7 @@ internal sealed class EmbeddedDeskRepository(EmbeddedDatabase db):IDeskRepositor
  public Task<DeskSession> Session()=>Task.FromException<DeskSession>(new InvalidOperationException("Local desktop storage has no remote identity."));
  public Task<DeskAccess> Access(string id)=>Task.Run(()=>{var r=Need(BomWorkspaceCore.AccessFor(db.FilePath,StorageAccess.Local,id));return new DeskAccess(r.CanEdit,r.Archived);});
  public Task<DeskProject[]> Projects()=>Task.Run(()=>Need(BomWorkspaceCore.Projects(db.FilePath,StorageAccess.Local)).Select(x=>new DeskProject(x.Id,x.Name,x.Revision,x.RowCount)).ToArray());
+ internal Task<DeskProject[]> SampleProjects(string name)=>Task.Run(()=>Need(BomWorkspaceCore.ProjectsForSample(db.FilePath,StorageAccess.Local,name)).Select(x=>new DeskProject(x.Id,x.Name,x.Revision,x.RowCount)).ToArray());
  static DeskSnapshot MapSnapshot(BomWorkspaceCore.Snapshot r)=>new DeskSnapshot(r.Id,r.Name,r.Family,r.Revision,r.Stamp,r.Archived,r.History.Select(x=>new DeskHistory(x.Id,x.Name,x.Revision,x.Parent,x.Reason,x.At)).ToArray(),r.Rows.Select(x=>new DeskRow(x.Id,x.Number,x.Name,x.Vendor,x.Model,x.Kind,x.Revision,x.Drawing,x.Quantity,x.Unit,x.QuantityIssue,x.Version)).ToArray()){CanEdit=r.CanEdit};
  public Task<DeskSnapshot> Snapshot(string id)=>Task.Run(()=>MapSnapshot(Need(BomWorkspaceCore.SnapshotFor(db.FilePath,StorageAccess.Local,id))));
  internal Task<DeskSnapshot[]> OutputSnapshots(string[] ids)=>Task.Run(()=>{
