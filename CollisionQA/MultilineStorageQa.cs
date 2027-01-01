@@ -235,6 +235,7 @@ internal static class MultilineStorageQa
         }
         RunRawCopy(freshSettingsRoot,check);
         RunSuccessorHistory(freshSettingsRoot,check);
+        RunSourceNoticeContract(freshSettingsRoot,check);
     }
 
     // Keep the existing twelve multiline assertions unchanged. The separate
@@ -482,6 +483,67 @@ internal static class MultilineStorageQa
                 &&!AccessArchived(head)&&ExactHead(head),"actual malformed lowered current head");
             check(Equals(Prop(head.Snapshot,"Archived"),true)&&ArchivedSaveRejected(head),
                 "history successor: previous conservative lowered malformed head remains rejected without widening writes");
+        }
+    }
+
+    // Only the two verified pre-write raw-copy branches may attach the stable
+    // source-mismatch token. These are actual storage results, not simulated
+    // HTTP responses or localized window captions.
+    static bool SourceNoticeRejected(Fixture f,Func<object?> action,int expectedStatus,string code)
+    {
+        string before=Sha(f.File);var result=action();
+        return Status(result)==expectedStatus&&Value(result)==null&&Text(result,"ErrorCode")==code
+            &&Sha(f.File)==before&&!Equals(Prop(Snapshot(f.File,f.Auth,f.Id),"Archived"),true);
+    }
+    static void RunSourceNoticeContract(string freshSettingsRoot,Action<bool,string> check)
+    {
+        string root=Path.Combine(freshSettingsRoot,"source-notice-fixtures");
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||File.Exists(root)||Directory.Exists(root))
+            throw new IOException("Generated source-notice fixture root is not fresh.");
+        Directory.CreateDirectory(root);
+        const string code="BOM_SOURCE_RAW_MISMATCH";
+        const string nameRaw="SELECT hex(name) FROM parts WHERE id=?";
+        {
+            var f=Make(root,"notice-row",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);
+            string raw=Hex(f,nameRaw,id);Require(raw!=RawHex(Text(Rows(f.Snapshot)[0],"Name")),"actual raw source-notice row mismatch");
+            check(SourceNoticeRejected(f,()=>Save(f,EditAt(f,1,7,"3")),400,code)&&Hex(f,nameRaw,id)==raw,
+                "source notice: retained malformed row has exact structured mismatch code, database bytes unchanged");
+        }
+        {
+            var f=Make(root,"notice-title",Ordinary());const string titleRaw="SELECT hex(name) FROM projects WHERE id=?";
+            Sql(f,"UPDATE projects SET name=name || char(0) || 'suffix' WHERE id=?",f.Id);f=Reload(f);
+            var hist=((Array)Prop(f.Snapshot,"History")!).Cast<object>().First();
+            string raw=Hex(f,titleRaw,f.Id);Require(raw!=RawHex(Text(hist,"Name")),"actual raw source-notice root title mismatch");
+            check(SourceNoticeRejected(f,()=>Save(f,EditAt(f,1,7,"3")),400,code)&&Hex(f,titleRaw,f.Id)==raw,
+                "source notice: malformed root title has exact structured mismatch code, database bytes unchanged");
+        }
+        {
+            var f=Make(root,"notice-one",Ordinary());string id=FirstId(f);
+            Sql(f,"UPDATE parts SET name=name || char(0) || 'suffix' WHERE id=?",id);f=Reload(f);
+            var rows=Rows(f.Snapshot);var row=rows[1];string raw=Hex(f,nameRaw,id);
+            Require(raw!=RawHex(Text(rows[0],"Name")),"actual malformed other retained source for SaveOne");
+            var one=New("BomWorkspaceCore+One",Text(row,"Id"),Version(row),Stamp(f.Snapshot),
+                New("BomWorkspaceCore+Fields",Changed(Fields(row),7,"3").Cast<object?>().ToArray()),"Generated source notice regression");
+            check(SourceNoticeRejected(f,()=>Call(T("BomWorkspaceCore"),null,"SaveOne",f.File,f.Auth,f.Id,one),400,code)
+                &&Hex(f,nameRaw,id)==raw,
+                "source notice: SaveOne shares exact structured mismatch code and non-mutating rejection");
+        }
+        {
+            var f=Make(root,"notice-invalid",Ordinary());
+            check(SourceNoticeRejected(f,()=>Save(f,EditAt(f,1,7,"-2")),400,""),
+                "source notice: generic invalid quantity remains ordinary 400 with no source mismatch code");
+        }
+        {
+            var f=Make(root,"notice-conflict",Ordinary());var row=Rows(f.Snapshot)[0];
+            check(SourceNoticeRejected(f,()=>Save(f,Drafts(f,7,"3",Version(row)+1)),409,""),
+                "source notice: stale row version remains conflict409 with no source mismatch code");
+        }
+        {
+            var f=Make(root,"notice-valid",Ordinary());var retained=Rows(f.Snapshot);
+            var result=Save(f,EditAt(f,1,7,"3"));
+            check(Text(result,"ErrorCode")==""&&CopiedExact(f,result,retained,1,"3"),
+                "source notice: normal revision201 has no source mismatch code and preserves exact R1/R2");
         }
     }
 }
