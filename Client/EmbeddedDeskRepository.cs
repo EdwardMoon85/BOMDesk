@@ -6,7 +6,13 @@ internal sealed class EmbeddedDeskRepository(EmbeddedDatabase db):IDeskRepositor
  public Task<DeskSession> Session()=>Task.FromException<DeskSession>(new InvalidOperationException("Local desktop storage has no remote identity."));
  public Task<DeskAccess> Access(string id)=>Task.Run(()=>{var r=Need(BomWorkspaceCore.AccessFor(db.FilePath,StorageAccess.Local,id));return new DeskAccess(r.CanEdit,r.Archived);});
  public Task<DeskProject[]> Projects()=>Task.Run(()=>Need(BomWorkspaceCore.Projects(db.FilePath,StorageAccess.Local)).Select(x=>new DeskProject(x.Id,x.Name,x.Revision,x.RowCount)).ToArray());
- public Task<DeskSnapshot> Snapshot(string id)=>Task.Run(()=>{var r=Need(BomWorkspaceCore.SnapshotFor(db.FilePath,StorageAccess.Local,id));return new DeskSnapshot(r.Id,r.Name,r.Family,r.Revision,r.Stamp,r.Archived,r.History.Select(x=>new DeskHistory(x.Id,x.Name,x.Revision,x.Parent,x.Reason,x.At)).ToArray(),r.Rows.Select(x=>new DeskRow(x.Id,x.Number,x.Name,x.Vendor,x.Model,x.Kind,x.Revision,x.Drawing,x.Quantity,x.Unit,x.QuantityIssue,x.Version)).ToArray()){CanEdit=r.CanEdit};});
+ static DeskSnapshot MapSnapshot(BomWorkspaceCore.Snapshot r)=>new DeskSnapshot(r.Id,r.Name,r.Family,r.Revision,r.Stamp,r.Archived,r.History.Select(x=>new DeskHistory(x.Id,x.Name,x.Revision,x.Parent,x.Reason,x.At)).ToArray(),r.Rows.Select(x=>new DeskRow(x.Id,x.Number,x.Name,x.Vendor,x.Model,x.Kind,x.Revision,x.Drawing,x.Quantity,x.Unit,x.QuantityIssue,x.Version)).ToArray()){CanEdit=r.CanEdit};
+ public Task<DeskSnapshot> Snapshot(string id)=>Task.Run(()=>MapSnapshot(Need(BomWorkspaceCore.SnapshotFor(db.FilePath,StorageAccess.Local,id))));
+ internal Task<DeskSnapshot[]> OutputSnapshots(string[] ids)=>Task.Run(()=>{
+  var r=BomWorkspaceCore.OutputSnapshots(db.FilePath,StorageAccess.Local,ids);
+  if(r.Status==400&&r.ErrorCode!=StorageErrors.RawSourceMismatch)throw new InvalidDataException("Selected saved output identity is invalid.");
+  return Need(r).Select(MapSnapshot).ToArray();
+ });
  public Task<CatalogRow[]> Catalog(string q)=>Task.Run(()=>Need(BomWorkspaceCore.FindCatalog(db.FilePath,StorageAccess.Local,q)).Select(x=>new CatalogRow(x.Number,x.Name,x.Vendor,x.Model,x.Kind,x.Revision,x.Drawing)).ToArray());
  public Task<ImportOutcome> Import(string name,string csv,Func<string,ImportCollision,ImportDecision?> choose)=>GuardedBomImport.Workflow(async(n,b)=>{
   var r=await Task.Run(()=>BomImportCore.ImportTry(db.FilePath,StorageAccess.Local,new Import(n,b),true));
