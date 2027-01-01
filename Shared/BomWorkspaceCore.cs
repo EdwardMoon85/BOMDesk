@@ -81,8 +81,10 @@ internal static class BomWorkspaceCore{
  });
  internal static StoreResult<Catalog[]> FindCatalog(string file,Func<Db,StorageActor?> auth,string? term)=>StorageAccess.Read(file,auth,(db,u)=>{
   var q=(term??"").Trim();if(q.Length is 0 or >120)return new StoreResult<Catalog[]>(400,null,"검색할 품목을 입력하세요.");
-  string sql="SELECT DISTINCT p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links archived WHERE archived.parent_id=p.project_id) AND instr(lower(number||' '||name||' '||vendor||' '||model),lower(?))>0";
-  object[] args=[q];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE((SELECT b.family_id FROM bom_revision_links b WHERE b.project_id=p.project_id),p.project_id))";args=[q,u.Account];}
-  return new StoreResult<Catalog[]>(200,db.Query(sql+" ORDER BY number COLLATE BINARY,vendor COLLATE BINARY,model COLLATE BINARY,revision COLLATE BINARY,name LIMIT 100",r=>new Catalog(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6)),args).ToArray());
+  // Visit current projects first, reuse ix_parts_project, deduplicate the seven displayed fields.
+  // MIN(rowid) preserves the first-row order among equal existing sort keys at LIMIT 100.
+  string sql="SELECT p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) FROM projects active CROSS JOIN parts p ON p.project_id=active.id LEFT JOIN bom_source_drawing src ON src.part_id=p.id WHERE NOT EXISTS(SELECT 1 FROM bom_revision_links archived WHERE archived.parent_id=active.id) AND instr(lower(p.number||' '||p.name||' '||p.vendor||' '||p.model),lower(?))>0";
+  object[] args=[q];if(u.Account!=null){sql+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE((SELECT b.family_id FROM bom_revision_links b WHERE b.project_id=active.id),active.id))";args=[q,u.Account];}
+  return new StoreResult<Catalog[]>(200,db.Query(sql+" GROUP BY p.number,p.name,p.vendor,p.model,p.kind,p.revision,COALESCE(src.drawing,p.drawing) ORDER BY p.number COLLATE BINARY,p.vendor COLLATE BINARY,p.model COLLATE BINARY,p.revision COLLATE BINARY,p.name,MIN(p.rowid) LIMIT 100",r=>new Catalog(r.Text(0),r.Text(1),r.Text(2),r.Text(3),r.Text(4),r.Text(5),r.Text(6)),args).ToArray());
  });
 }
