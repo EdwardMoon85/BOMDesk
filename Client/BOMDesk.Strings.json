@@ -109,6 +109,7 @@
   "DrawingLinkReplace":["현재 연결을 교체할까요? 기존 원본은 변경하지 않습니다.","Replace this link? The original file will not be modified."],
   "DrawingLinkSelect":["로컬 파일 연결","Link local file"],
   "DrawingLinkStale":["행 또는 연결이 변경되었습니다. 새로 연결하세요.","Row or link changed. Relink the file."],
+  "DrawingLinkStaleArchived":["이전 개정의 도면 연결 정보가 현재 행과 일치하지 않거나 유효하지 않습니다. 읽기 전용이므로 도면 파일을 열 수 없습니다.","This archived drawing link is stale or invalid. Archived links are read-only; the file cannot be opened."],
   "DrawingLinkUnchecked":["파일 연결됨 · 볼 때 다시 확인합니다.","File linked · rechecked when opened."],
   "DrawingLinkVerifiedPreview":["표시 시점의 연결 파일을 확인했습니다. 읽기 전용 미리보기이며 치수 판정용이 아닙니다.","Linked bytes checked at preview time. Read-only preview, not dimensional verification."]
 }
