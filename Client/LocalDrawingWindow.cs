@@ -43,11 +43,26 @@ internal static class LocalDrawingWindow {
   var actions=new WrapPanel{Margin=new Thickness(0,5,0,0)};header.Children.Add(actions);
   var attach=Button("DrawingLinkSelect");var unlink=Button("DrawingLinkDetach");var preview=Button("DrawingLinkPreview");var external=Button("DrawingLinkExternal");var close=Button("Close");
   foreach(var b in new[]{attach,unlink,preview,external,close})actions.Children.Add(b);
-  var pages=new WrapPanel();header.Children.Add(pages);var previous=Button("DrawingLinkPrevious");var next=Button("DrawingLinkNext");var pageLabel=Text("");pages.Children.Add(previous);pages.Children.Add(next);pages.Children.Add(pageLabel);
-  var image=new Image{Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(4)};
-  var body=new Border{BorderThickness=new Thickness(1),Padding=new Thickness(6),Child=new ScrollViewer{HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=image}};
+  var pages=new WrapPanel();header.Children.Add(pages);var previous=Button("DrawingLinkPrevious");var next=Button("DrawingLinkNext");var pageLabel=Text("");var scale=Button("DrawingLinkFullPreview");pages.Children.Add(previous);pages.Children.Add(next);pages.Children.Add(pageLabel);pages.Children.Add(scale);
+  var image=new Image{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,VerticalAlignment=VerticalAlignment.Stretch,HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(4)};
+  var viewport=new ScrollViewer{HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0),BorderThickness=new Thickness(0),Content=image};
+  var body=new Border{BorderThickness=new Thickness(1),Padding=new Thickness(6),Child=viewport};
   body.SetResourceReference(Border.BorderBrushProperty,"tone.Line");root.Children.Add(body);
-  bool busy=false,closing=false,invalidated=false;CancellationTokenSource? operation=null;Preview? shown=null;
+  bool busy=false,closing=false,invalidated=false,fullPreview=false;CancellationTokenSource? operation=null;Preview? shown=null;
+  void ApplyPreviewScale(){
+   var mode=fullPreview?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+   viewport.HorizontalScrollBarVisibility=mode;viewport.VerticalScrollBarVisibility=mode;
+   image.HorizontalAlignment=fullPreview?HorizontalAlignment.Center:HorizontalAlignment.Stretch;
+   image.VerticalAlignment=fullPreview?VerticalAlignment.Center:VerticalAlignment.Stretch;
+   // Fit only at display time: keep the decoded bitmap, aspect ratio, and file bytes unchanged.
+   double FitExtent(double actual,double margin)=>viewport.IsLoaded&&double.IsFinite(actual)&&actual>0?Math.Max(1,actual-margin):double.PositiveInfinity;
+   image.MaxWidth=fullPreview?double.PositiveInfinity:FitExtent(viewport.ActualWidth,image.Margin.Left+image.Margin.Right);
+   image.MaxHeight=fullPreview?double.PositiveInfinity:FitExtent(viewport.ActualHeight,image.Margin.Top+image.Margin.Bottom);
+   scale.Content=UiText.Get(fullPreview?"DrawingLinkFitPage":"DrawingLinkFullPreview");
+  }
+  viewport.Loaded+=(_,_)=>ApplyPreviewScale();
+  viewport.SizeChanged+=(_,_)=>ApplyPreviewScale();
+  scale.Click+=(_,_)=>{if(busy||shown==null)return;fullPreview=!fullPreview;ApplyPreviewScale();viewport.ScrollToHome();};
   void Clear(){shown=null;image.Source=null;pageLabel.Text="";}
   void Controls(){
    bool usable=state.CanUse,has=state.Link!=null,writable=!invalidated&&!state.Archived&&LocalDrawingPolicy.ValidExpectedToken(state.CurrentToken);
@@ -55,6 +70,7 @@ internal static class LocalDrawingWindow {
    preview.IsEnabled=!busy&&!invalidated&&usable&&LocalDrawingPolicy.IsPreview(state.Link!.File.Kind);
    external.IsEnabled=!busy&&!invalidated&&usable&&!LocalDrawingPolicy.IsPreview(state.Link!.File.Kind);
    previous.IsEnabled=!busy&&shown is {} old&&old.Selected>0;next.IsEnabled=!busy&&shown is {} p&&p.Selected+1<p.Pages;
+   scale.IsEnabled=!busy&&shown!=null;
    linkPath.Text=state.Link is {} l?l.File.Path:UiText.Get("DrawingLinkEmpty");
    linkPath.ToolTip=linkPath.Text;
   }
@@ -108,6 +124,7 @@ internal static class LocalDrawingWindow {
     var result=await Task.Run(()=>Render(source,requested,token),token);
     await VerifyCurrent(expected,token);token.ThrowIfCancellationRequested();
     shown=result;image.Source=result.Picture;pageLabel.Text=(result.Selected+1)+" / "+result.Pages;
+    ApplyPreviewScale();viewport.ScrollToHome();
     status.Text=UiText.Get("DrawingLinkVerifiedPreview");
    });
   }

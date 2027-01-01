@@ -99,6 +99,8 @@
   "DrawingLinkNext":["다음 페이지","Next page"],
   "DrawingLinkPreview":["미리보기","Preview"],
   "DrawingLinkPrevious":["이전 페이지","Previous page"],
+  "DrawingLinkFullPreview":["미리보기 원본 크기","Full preview size"],
+  "DrawingLinkFitPage":["페이지 맞춤","Fit page"],
   "DrawingLinkReplace":["현재 연결을 교체할까요? 기존 원본은 변경하지 않습니다.","Replace this link? The original file will not be modified."],
   "DrawingLinkSelect":["로컬 파일 연결","Link local file"],
   "DrawingLinkStale":["행 또는 연결이 변경되었습니다. 새로 연결하세요.","Row or link changed. Relink the file."],
