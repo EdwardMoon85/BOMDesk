@@ -30,6 +30,7 @@ internal interface IDeskRepository:IDisposable{
  Task<ImportOutcome> Import(string name,string csv,Func<string,ImportCollision,ImportDecision?> choose);
  Task<string> Commit(DeskSnapshot src,IReadOnlyList<DraftPart> rows,string note);
 }
+internal sealed class SourceIntegrityException():IOException(StorageErrors.RawSourceMismatch){}
 internal sealed class DeskApi(HttpClient api):IDeskRepository{
  static readonly JsonSerializerOptions J=new(JsonSerializerDefaults.Web);
  async Task<T> Get<T>(string path){using var r=await api.GetAsync(path);await Ensure(r);return await r.Content.ReadFromJsonAsync<T>(J)??throw new IOException("서버 응답을 읽을 수 없습니다.");}
@@ -39,8 +40,8 @@ internal sealed class DeskApi(HttpClient api):IDeskRepository{
  public Task<DeskSnapshot> Snapshot(string id)=>Get<DeskSnapshot>("/api/projects/"+Uri.EscapeDataString(id)+"/bom-workspace/snapshot");
  public Task<CatalogRow[]> Catalog(string q)=>Get<CatalogRow[]>("/api/bom-workspace/catalog?term="+Uri.EscapeDataString(q));
  public Task<ImportOutcome> Import(string name,string csv,Func<string,ImportCollision,ImportDecision?> choose)=>GuardedBomImport.Run(api,name,csv,choose);
- static async Task Ensure(HttpResponseMessage r){if(r.IsSuccessStatusCode)return;if((int)r.StatusCode is 401 or 403)throw new DeskAccessException((int)r.StatusCode);string m="서버 응답 "+(int)r.StatusCode;try{var v=await r.Content.ReadFromJsonAsync<JsonElement>();if(v.TryGetProperty("message",out var n)&&n.GetString() is {} s)m=s;}catch(JsonException){}throw new IOException((int)r.StatusCode==409?"CONFLICT":(int)r.StatusCode==400?"INVALID":m);}
- public async Task<string> Commit(DeskSnapshot src,IReadOnlyList<DraftPart> rows,string note){using var r=await api.PostAsJsonAsync("/api/projects/"+Uri.EscapeDataString(src.Id)+"/bom-workspace/revise",new{expectedStamp=src.Stamp,reason=note,rows=rows.Select(x=>new{id=x.Id,expectedVersion=x.Version,fields=x.Fields()})});await Ensure(r);var value=await r.Content.ReadFromJsonAsync<JsonElement>();return value.GetProperty("id").GetString()!;}
+ static async Task Ensure(HttpResponseMessage r,bool revisionSave=false){if(r.IsSuccessStatusCode)return;if((int)r.StatusCode is 401 or 403)throw new DeskAccessException((int)r.StatusCode);string m="서버 응답 "+(int)r.StatusCode;try{var v=await r.Content.ReadFromJsonAsync<JsonElement>();if(revisionSave&&(int)r.StatusCode==400&&v.ValueKind==JsonValueKind.Object&&v.TryGetProperty("errorCode",out var code)&&code.ValueKind==JsonValueKind.String&&code.GetString()==StorageErrors.RawSourceMismatch)throw new SourceIntegrityException();if(v.TryGetProperty("message",out var n)&&n.GetString() is {} s)m=s;}catch(JsonException){}throw new IOException((int)r.StatusCode==409?"CONFLICT":(int)r.StatusCode==400?"INVALID":m);}
+ public async Task<string> Commit(DeskSnapshot src,IReadOnlyList<DraftPart> rows,string note){using var r=await api.PostAsJsonAsync("/api/projects/"+Uri.EscapeDataString(src.Id)+"/bom-workspace/revise",new{expectedStamp=src.Stamp,reason=note,rows=rows.Select(x=>new{id=x.Id,expectedVersion=x.Version,fields=x.Fields()})});await Ensure(r,revisionSave:true);var value=await r.Content.ReadFromJsonAsync<JsonElement>();return value.GetProperty("id").GetString()!;}
  public void Dispose()=>api.Dispose();
 }
 internal static class DeskFiles{

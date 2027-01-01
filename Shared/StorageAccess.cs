@@ -1,5 +1,6 @@
 internal sealed record StorageActor(string? Account,bool CanCreate);
-internal sealed record StoreResult<T>(int Status,T? Value,string? Error=null);
+internal sealed record StoreResult<T>(int Status,T? Value,string? Error=null){internal string? ErrorCode{get;init;}}
+internal static class StorageErrors{internal const string RawSourceMismatch="BOM_SOURCE_RAW_MISMATCH";}
 internal static class StorageAccess{
  internal static bool IsCompany(Db db)=>db.Query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bd_company_v1'",r=>r.Integer(0)).Count!=0;
  internal static StorageActor? Local(Db db){if(IsCompany(db))throw new InvalidOperationException("Company database cannot be opened by local desktop mode.");return new(null,true);}

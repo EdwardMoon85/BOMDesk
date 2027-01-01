@@ -91,8 +91,8 @@ internal static class BomWorkspaceCore{
     canonical+=BomImportLimits.CanonicalRowChars(new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit});if(!BomImportLimits.Fits(canonical)){result=Fail(400,"BOM 텍스트 용량 한도를 초과하여 개정을 저장하지 않았습니다.");return;}all.Add((src,f));
    }
    if(all.Count==s.Rows.Length&&all.Select((x,i)=>x.Source?.Id==s.Rows[i].Id&&x.F==AsFields(s.Rows[i])).All(v=>v)){result=Fail(400,"저장할 변경이 없습니다.");return;}
-   if(!MatchesRawSourceRows(db,id,all.Where(x=>x.Source!=null).Select(x=>x.Source!).ToArray(),multiline)){result=Fail(400,"기존 원본 행의 텍스트를 정확히 확인할 수 없습니다.");return;}
-   if(!MatchesRawProjectName(db,s.Family,s.History[0].Name)){result=Fail(400,"기존 BOM 이름의 원본 텍스트를 정확히 확인할 수 없습니다.");return;}
+   if(!MatchesRawSourceRows(db,id,all.Where(x=>x.Source!=null).Select(x=>x.Source!).ToArray(),multiline)){result=Fail(400,"기존 원본 행의 텍스트를 정확히 확인할 수 없습니다.") with{ErrorCode=StorageErrors.RawSourceMismatch};return;}
+   if(!MatchesRawProjectName(db,s.Family,s.History[0].Name)){result=Fail(400,"기존 BOM 이름의 원본 텍스트를 정확히 확인할 수 없습니다.") with{ErrorCode=StorageErrors.RawSourceMismatch};return;}
    string newid=Guid.NewGuid().ToString("N"),now=Time();int next=s.Revision+1;
    string baseName=s.History[0].Name;string name=baseName+" · 개정 "+next;db.Exec("INSERT INTO projects(id,name,created) VALUES(?,?,?)",newid,name,now);
    db.Exec("INSERT INTO bom_revision_links VALUES(?,?,?,?,?,?)",newid,s.Family,id,next,q.Reason!.Trim(),now);
