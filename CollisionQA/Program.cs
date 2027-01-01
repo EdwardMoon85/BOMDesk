@@ -12,7 +12,7 @@ public class FakeDesk : DispatchProxy
     public bool FileImport, Cancelled;
     public bool RevisionMode; public int Commits;
     public string ListMode="visible"; public string SnapshotMode="valid";
-    public string? Returned;
+    public string? Returned, FailSnapshotId, MalformedHistoryId;
     public readonly List<string> Snapshots = [];
     public int Imports, ProjectLists;
     public const string Other = "11111111111111111111111111111111";
@@ -38,6 +38,7 @@ public class FakeDesk : DispatchProxy
                 ProjectLists++;
                 if(ListMode=="fail")throw new IOException("synthetic list read failure");
                 if(ListMode=="latest-only"){value=A("DeskProject",C("DeskProject",New,Name,2,1));break;}
+                if(ListMode=="archived-other-head"){value=A("DeskProject",C("DeskProject","44444444444444444444444444444444","Unrelated",1,1),C("DeskProject",Successor,Name,3,1));break;}
                 if(ListMode=="successor"){value=A("DeskProject",C("DeskProject",Successor,Name,3,1));break;}
                 if(ListMode=="mismatched-revision"){value=A("DeskProject",C("DeskProject",New,Name,5,1));break;}
                 if(ListMode=="missing"){value=A("DeskProject",C("DeskProject",Other,"Other BOM",1,1));break;}
@@ -45,7 +46,7 @@ public class FakeDesk : DispatchProxy
                 value=A("DeskProject",C("DeskProject",Other,"First, not new",1,1),C("DeskProject",New,"Saved as alias",RevisionMode?2:1,1));break;
             case "Snapshot":
                 var id=(string)args![0]!;Snapshots.Add(id);
-                if(SnapshotMode=="fail" && id==New)throw new IOException("synthetic snapshot failure");
+                if(id==FailSnapshotId||(SnapshotMode=="fail" && id==New))throw new IOException("synthetic snapshot failure");
                 if(SnapshotMode=="wrong")id=Other;
                 if(RevisionMode){
                     var first=C("DeskHistory",Other,"Versioned",1,"","","2001-01-01");
@@ -56,7 +57,7 @@ public class FakeDesk : DispatchProxy
                     value=C("DeskSnapshot",id,"Versioned",Other,id==New?2:1,1L,archived,history,A("DeskRow",row));break;
                 }
                 value=C("DeskSnapshot",id,"Saved as alias",id,1,1L,false,
-                    A("DeskHistory",C("DeskHistory",id,"Saved as alias",1,"","","2001-01-01")),A("DeskRow"));break;
+                    A("DeskHistory",C("DeskHistory",id==MalformedHistoryId?Other:id,"Saved as alias",1,"","","2001-01-01")),A("DeskRow"));break;
             default:throw new InvalidOperationException("Unexpected repository call "+method.Name);
         }
         return typeof(Task).GetMethod("FromResult")!.MakeGenericMethod(method.ReturnType.GenericTypeArguments[0]).Invoke(null,[value]);
@@ -189,6 +190,7 @@ class Program
                 Check(repo.Imports==2&&doc!=null&&Equals(Prop(doc,"Id"),FakeDesk.New)&&Equals(Field(w,"notice"),"NewCreated"),"import readback: refresh opens only the written BOM without importing again");
             }
         }
+        NavigationQa.Run(Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }

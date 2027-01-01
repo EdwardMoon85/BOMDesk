@@ -14,3 +14,5 @@ Readback checks cover delayed lists, duplicate identities, list/snapshot failure
 Revision readback also covers a second operator saving R3 before the first operator refreshes R2. R2 remains readable but archived: only its exact ID is shown; refresh never silently selects R3 or repeats the write.
 
 File-import tests read a generated CSV in the fresh settings folder. They dispatch the actual Import button for new, existing, historical, cancelled, failed, mismatched and delayed results. No existing files are opened.
+
+Navigation tests use the same real WPF controls with a synthetic repository. Project/revision changes are staged until an exact snapshot has been read and validated. Failed reads, including during cancellation of a new draft, preserve the last confirmed view and any draft rows. Retry succeeds without an unintended write. Refreshing the requested archived revision never silently opens the first unrelated latest BOM. No existing database or file is used.
