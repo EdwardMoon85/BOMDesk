@@ -202,6 +202,7 @@ class Program
         MultilineStorageQa.RunCatalogProjection(args[0],Check);
         CatalogPresentationQa.Run(typeof(BomDeskWindow).Assembly,args[0],Check);
         MultilineStorageQa.RunCollisionChoiceIdentity(args[0],Check);
+        SampleFreshnessQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
