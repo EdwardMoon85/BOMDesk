@@ -3,14 +3,15 @@ using System.Text;
 using CertDesk;
 namespace CertDesk.Client;
 internal static class BomFileIntake {
- internal enum Issue { Utf8, FormulaHeader }
- // Only the two recognized file-intake failures can select an actionable UI notice.
+ internal enum Issue { Utf8, FormulaHeader, WorksheetCoordinates }
+ // Only explicitly recognized file-intake failures select an actionable UI notice.
  static readonly object IssueTag=new();
  internal static InvalidDataException Tag(InvalidDataException error,Issue issue){error.Data[IssueTag]=issue;return error;}
  internal static bool TryNotice(InvalidDataException error,out string key){
-  key=error.Data[IssueTag] switch { Issue.Utf8=>"ImportUtf8Required",Issue.FormulaHeader=>"ImportFormulaHeader",_=>"" };
+  key=error.Data[IssueTag] switch { Issue.Utf8=>"ImportUtf8Required",Issue.FormulaHeader=>"ImportFormulaHeader",Issue.WorksheetCoordinates=>"ImportWorksheetCoordinates",_=>"" };
   return key.Length>0;
  }
+ internal static string ComparisonNotice(InvalidDataException error)=>error.Data[IssueTag] switch { Issue.Utf8=>"ComparisonFileUtf8Required",Issue.FormulaHeader=>"ComparisonFileFormulaHeader",Issue.WorksheetCoordinates=>"ComparisonFileWorksheetCoordinates",_=>"ComparisonFileInvalid" };
  internal static async Task<string> ReadAsync(FileInfo f,CancellationToken ct=default){
  using var stream=f.Open(FileMode.Open,FileAccess.Read,FileShare.Read);string text;
  if(f.Extension.Equals(".xlsx",StringComparison.OrdinalIgnoreCase))text=await Task.Run(()=>XlsxBom.ReadForImport(stream),ct);

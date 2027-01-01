@@ -119,13 +119,13 @@ internal static class XlsxBom
             int? rowNumber=null;
             if((string?)row.Attribute("r") is string declared){
                 if(!int.TryParse(declared,NumberStyles.Integer,CultureInfo.InvariantCulture,out int parsed)||
-                    parsed<1||parsed>MaxWorksheetRow)throw Bad("XLSX 행 주소가 잘못됐습니다.");
+                    parsed<1||parsed>MaxWorksheetRow)throw CoordinateBad("XLSX 행 주소가 잘못됐습니다.");
                 rowNumber=parsed;
             }
             var cells=Cells(row,ns,ref rowNumber);
             int currentRow=rowNumber??previousRow+1;
             if(currentRow<=previousRow||currentRow>MaxWorksheetRow)
-                throw Bad("XLSX 행 주소가 중복되거나 순서 또는 범위를 벗어납니다.");
+                throw CoordinateBad("XLSX 행 주소가 중복되거나 순서 또는 범위를 벗어납니다.");
             previousRow=currentRow;
             var rowLabel=currentRow.ToString(CultureInfo.InvariantCulture);
             if(columns==null)
@@ -189,12 +189,12 @@ internal static class XlsxBom
                 while(i<a.Length&&a[i] is >= 'A' and <= 'Z'&&i<3){col=col*26+a[i]-'A'+1;i++;}
                 if(i==0||i==a.Length||!a[i..].All(char.IsAsciiDigit)||col>16384||
                     !int.TryParse(a.AsSpan(i),NumberStyles.None,CultureInfo.InvariantCulture,out int cellRow)||
-                    cellRow<1||cellRow>MaxWorksheetRow)throw Bad("XLSX 셀 주소가 잘못됐습니다.");
-                if(rowNumber is int expected&&cellRow!=expected)throw Bad("XLSX 행과 셀 주소가 일치하지 않습니다.");
+                    cellRow<1||cellRow>MaxWorksheetRow)throw CoordinateBad("XLSX 셀 주소가 잘못됐습니다.");
+                if(rowNumber is int expected&&cellRow!=expected)throw CoordinateBad("XLSX 행과 셀 주소가 일치하지 않습니다.");
                 rowNumber=cellRow;
             }
             else col=last+1;
-            if(col>16384||!fields.TryAdd(col,c))throw Bad("XLSX 셀 주소가 중복되거나 범위를 벗어납니다.");
+            if(col>16384||!fields.TryAdd(col,c))throw CoordinateBad("XLSX 셀 주소가 중복되거나 범위를 벗어납니다.");
             if(fields.Count>BomImportLimits.MaxCellsPerPhysicalRow)throw Bad("XLSX 행의 셀이 너무 많습니다.");last=col;
         }
         return fields;
@@ -267,6 +267,7 @@ internal static class XlsxBom
         return result;
     }
 
+    static InvalidDataException CoordinateBad(string message)=>BomFileIntake.Tag(Bad(message),BomFileIntake.Issue.WorksheetCoordinates);
     static InvalidDataException Bad(string message,Exception? inner=null)=>new(message,inner);
     static string Escape(string cell)=>"\""+cell.Replace("\"","\"\"",StringComparison.Ordinal)+"\"";
 }
