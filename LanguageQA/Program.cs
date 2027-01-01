@@ -92,6 +92,51 @@ internal static class Program
    var from=diff.GetMethod("FromFile",F)!;
    object read=await TaskResult(from.Invoke(null,[emitted[0],CancellationToken.None])!);
    foreach(var path in emitted.Skip(1)){var other=await TaskResult(from.Invoke(null,[path,CancellationToken.None])!);var result=(IEnumerable)Call(diff,"Compare",read,other)!;Check(result.Cast<object>().Select(x=>Value(x,"Kind")).SequenceEqual(["Unchanged","Unchanged"]),"native compare same canonical fields: "+Path.GetFileName(path));}
+   // Modern comparison reports localize generated metadata only; the legacy writer remains Korean.
+   var report=T("CertDesk.Client.DiffResultFile");var reportRows=Call(diff,"Compare",read,read)!;
+   string[] reportEn=["Comparison status","Group part number","Difference reason","Source side","Source data row","Missing source columns",..En,"CSV text-protected columns"];
+   string[] reportKo=["비교상태","그룹 품번","차이 사유","원본 구분","원본 데이터 행","원본 미포함 열",..Ko,"CSV 문자보호 열"];
+   var expectedSourceRows=Canonical.SelectMany(r=>new[]{r,r}).ToArray();
+   foreach(bool english in new[]{false,true})
+   {
+      string la=english?"en":"ko",reportFile=Path.Combine(root,"review-report-"+la+".xlsx"),reportCsv=Path.Combine(root,"review-report-"+la+".csv");
+      Call(report,"WriteLocalized",reportFile,true,reportRows,english,CancellationToken.None);
+      Call(report,"WriteLocalized",reportCsv,false,reportRows,english,CancellationToken.None);
+      string[] header=english?reportEn:reportKo;var actual=BookCells(reportFile);
+      Check(actual.Length==5&&actual.All(r=>r.Length==16)&&actual[0].SequenceEqual(header),"comparison "+la+" XLSX generated report headings");
+      Check(Same(actual.Skip(1).Select(r=>r.Skip(6).Take(9).ToArray()),expectedSourceRows),"comparison "+la+" original nine source values exact");
+      Check(actual.Skip(1).All(r=>r[0]==(english?"Unchanged":"동일"))&&actual.Skip(1).Select(r=>r[3]).SequenceEqual(english?new[]{"Base","Compared","Base","Compared"}:new[]{"기준","비교","기준","비교"}),"comparison "+la+" generated status and source side");
+      Check(File.ReadAllText(reportCsv).Split('\n')[0].TrimEnd('\r')==Csv(header,Array.Empty<string[]>()).TrimEnd('\n'),"comparison "+la+" CSV generated report headings");
+      if(!english)foreach(var (legacy,modern,excel) in new[]{(Path.Combine(root,"legacy-report.xlsx"),reportFile,true),(Path.Combine(root,"legacy-report.csv"),reportCsv,false)}){
+          Call(report,"Write",legacy,excel,reportRows,CancellationToken.None);
+          Check(File.ReadAllBytes(legacy).SequenceEqual(File.ReadAllBytes(modern)),"legacy Korean comparison bytes unchanged on same host "+excel);
+      }
+   }
+   // The actual comparison-file path must normalize malformed CSV quoting to
+   // a validation failure, rather than letting the async UI operation fault.
+   const string compareHeader="Part number,Part name,Manufacturer,Model,Type,Revision,Drawing,Quantity,Unit\n";
+   const string compareValid="001,Fictional bracket,QA,Model,Buy,R1,D1,1,EA\n";
+   var comparisonFiles=new[]{
+      ("quoted-valid",compareHeader+"001,\"Fictional, bracket\",QA,Model,Buy,R1,D1,1,EA\n",false),
+      ("header-openquote","\""+compareHeader+compareValid,true),
+      ("row-openquote",compareHeader+"001,\"Fictional bracket,QA,Model,Buy,R1,D1,1,EA\n",true),
+      ("afterquote",compareHeader+"001,\"Fictional\"X,QA,Model,Buy,R1,D1,1,EA\n",true),
+      ("later-openquote",compareHeader+compareValid+"002,\"Broken,QA,Model,Buy,R1,D1,1,EA\n",true)};
+   foreach(var (id,contents,invalidQuote) in comparisonFiles){
+      string path=Path.Combine(root,"compare-quote-"+id+".csv");
+      byte[] bytes=new System.Text.UTF8Encoding(false).GetBytes(contents);
+      using(var stream=File.Open(path,FileMode.CreateNew,FileAccess.Write))stream.Write(bytes);
+      if(invalidQuote){
+         bool controlled=false;
+         try{await TaskResult(from.Invoke(null,[path,CancellationToken.None])!);}
+         catch(InvalidDataException ex){controlled=ex.InnerException?.GetType().FullName=="Microsoft.VisualBasic.FileIO.MalformedLineException";}
+         Check(controlled,"actual local compare rejects malformed CSV quotes: "+id);
+      }else{
+         var parsed=((IEnumerable)await TaskResult(from.Invoke(null,[path,CancellationToken.None])!)).Cast<object>().ToArray();
+         Check(parsed.Length==1&&Property(parsed[0],"Fields") is string[] values&&values[0]=="001"&&values[1]=="Fictional, bracket"&&values[4]=="구매품","actual local compare preserves a valid quoted comma");
+      }
+      Check(File.ReadAllBytes(path).SequenceEqual(bytes),"actual comparison CSV remains byte-identical: "+id);
+   }
    // Existing native XLSX adversarial suite remains authoritative for malformed files and limits.
    Console.WriteLine(Call(T("CertDesk.Client.XlsxBomTests"),"Check"));Check(true,"existing actual XLSX suite returned normally");
    // Actual WPF local window on a fresh synthetic database, not a mock or existing user profile.
