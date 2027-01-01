@@ -100,14 +100,15 @@ From PowerShell:
 git clone https://github.com/EdwardMoon85/BOMDesk.git
 cd BOMDesk
 dotnet build Client/CertDesk.Client.csproj -c Release
-.\Client\bin\Release\net10.0-windows\CertDesk.Client.exe
 ```
 
-1. Open or create a BOM.
+For development and the fictional sample workflow below, start the built application with a separate database and preferences using the [isolated launch instructions](docs/BUILD.md). Do not import test data into your ordinary per-user database.
+
+1. Open or create a BOM in the isolated development database.
 2. Import the fictional [English sample BOM](samples/example-bom-en.csv).
 3. Edit rows in a draft, save a revision, compare revisions, and export as CSV or XLSX.
 
-The default database is local to your Windows user. Keep active database files off network shares and synchronized folders. For shared work, configure the optional HTTPS server deliberately; local databases do not automatically synchronize.
+For intentional normal local use only, launching the built executable without arguments opens your ordinary per-user database and saved preferences. Make a verified backup before opening an existing database with a newer source build. Keep active database files off network shares and synchronized folders. For shared work, configure the optional HTTPS server deliberately; local databases do not automatically synchronize.
 
 ## Documentation
 
