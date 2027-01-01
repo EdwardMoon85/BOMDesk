@@ -73,6 +73,8 @@
   "InlineNoMatch":["이 조건에 맞는 품목이 없습니다.","No matching part keys."],
   "InlineReviewHeading":["개정 검토","Revision review"]
 ,
+  "DuplicateDraftHint":["같은 이름의 BOM이 있습니다. 다른 이름으로 저장하거나 돌아가서 초안을 계속 편집하세요.","That name already exists. Save under another name or go back to keep editing your draft."],
+  "DraftNotSaved":["새 BOM을 저장하지 않았습니다. 입력한 행은 초안에 남아 있습니다.","No new BOM was saved. Your draft rows are still here."],
   "CompareNotProvided":["미제공","Not provided"],
   "CompareBlank":["빈 값","Blank"]
 }

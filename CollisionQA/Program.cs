@@ -1,0 +1,75 @@
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using CertDesk.Client;
+
+public class FakeDesk : DispatchProxy
+{
+    public string Name = "Demo Assembly";
+    public bool Created;
+    public string? Returned;
+    public readonly List<string> Snapshots = [];
+    public int Imports, ProjectLists;
+    public const string Other = "11111111111111111111111111111111";
+    public const string New = "22222222222222222222222222222222";
+    public const BindingFlags B = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    static Type T(string name) => typeof(BomDeskWindow).Assembly.GetType("CertDesk.Client." + name, true)!;
+    static object C(string name, params object?[] args) => Activator.CreateInstance(T(name), B, null, args, null)!;
+    static Array A(string name, params object[] items) {var result=Array.CreateInstance(T(name),items.Length); for(int i=0;i<items.Length;i++) result.SetValue(items[i],i);return result;}
+    protected override object? Invoke(MethodInfo? method, object?[]? args)
+    {
+        if (method == null || method.Name == "Dispose") return null;
+        object value;
+        switch(method.Name)
+        {
+            case "Import":
+                Imports++; if (!Equals(args![0],Name) || !(args[1] as string ?? "").Contains("typed row 0015")) throw new InvalidDataException("unexpected submitted draft");
+                value=C("ImportOutcome",Returned,Created,"");break;
+            case "Projects":
+                ProjectLists++;value=A("DeskProject",C("DeskProject",Other,"First, not new",1,1),C("DeskProject",New,"Saved as alias",1,1));break;
+            case "Snapshot":
+                var id=(string)args![0]!;Snapshots.Add(id);
+                value=C("DeskSnapshot",id,"Saved as alias",id,1,1L,false,
+                    A("DeskHistory",C("DeskHistory",id,"Saved as alias",1,"","","2001-01-01")),A("DeskRow"));break;
+            default:throw new InvalidOperationException("Unexpected repository call "+method.Name);
+        }
+        return typeof(Task).GetMethod("FromResult")!.MakeGenericMethod(method.ReturnType.GenericTypeArguments[0]).Invoke(null,[value]);
+    }
+}
+class Program
+{
+    static int checks,failed;
+    static void Check(bool b,string n){checks++;Console.WriteLine((b?"PASS ":"FAIL ")+n);if(!b)failed++;}
+    static object? Field(object o,string field)=>o.GetType().GetField(field,FakeDesk.B)!.GetValue(o);
+    static object? Prop(object o,string key)=>o.GetType().GetProperty(key,FakeDesk.B)!.GetValue(o);
+    [STAThread] static int Main(string[] args)
+    {
+        if(args.Length!=1||!Path.IsPathFullyQualified(args[0])||Directory.Exists(args[0])||File.Exists(args[0]))return 2;
+        Environment.SetEnvironmentVariable("BOMDESK_REVIEW_SETTINGS",args[0]); // No access to the user's settings.
+        var a=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        var t=typeof(BomDeskWindow);var iface=t.Assembly.GetType("CertDesk.Client.IDeskRepository",true)!;
+        foreach(var scenario in new[]{("existing",false,(string?)FakeDesk.Other),("cancel",false,(string?)null),("created",true,(string?)FakeDesk.New)}){
+            var instance=DispatchProxy.Create(iface,typeof(FakeDesk));var repo=(FakeDesk)instance;repo.Created=scenario.Item2;repo.Returned=scenario.Item3;
+            var w=(Window)t.GetConstructors(FakeDesk.B).Single(c=>c.GetParameters() is [{ParameterType:var p},_]&&p==iface).Invoke([instance,null]);
+            t.GetMethod("BeginNew",FakeDesk.B)!.Invoke(w,[repo.Name]);var rows=(IList)Field(w,"rows")!;var original=rows[0]!;
+            original.GetType().GetProperty("Number")!.SetValue(original,"0015");
+            original.GetType().GetProperty("Name")!.SetValue(original,"typed row 0015");
+            var save=(Button)w.FindName("SaveBtn");Check(save.IsEnabled,scenario.Item1+": real WPF Save enabled");
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));((Task)Prop(w,"Last")!).GetAwaiter().GetResult();
+            Check(repo.Imports==1,scenario.Item1+": one call to synthetic repository");
+            if(!repo.Created){
+                Check(repo.Snapshots.Count==0&&repo.ProjectLists==0,scenario.Item1+": no project reload");
+                Check((bool)Field(w,"isNew")!&&(bool)Prop(w,"HasChanges")!&&Equals(Field(w,"newName"),repo.Name),scenario.Item1+": name and dirty draft kept");
+                Check(rows.Count==1&&ReferenceEquals(original,rows[0])&&Equals(Prop(original,"Number"),"0015")&&Equals(Prop(original,"Name"),"typed row 0015"),scenario.Item1+": input row identity and content kept");
+                Check(Equals(Field(w,"notice"),"DraftNotSaved")&&((TextBlock)w.FindName("Notice")).Text.Contains("Your draft rows"),scenario.Item1+": localized notice is not saved");
+            }else{
+                Check(repo.ProjectLists==1&&repo.Snapshots.SequenceEqual([FakeDesk.New]),"created: open written project, not first list item");
+                Check(Equals(Prop(Prop(w,"CurrentDoc")!,"Id"),FakeDesk.New)&&!(bool)Prop(w,"HasChanges")!&&Equals(Field(w,"notice"),"SavedRev"),"created: saved revision displayed");
+            }
+            Check(!w.IsVisible,scenario.Item1+": headless throughout");
+        }
+        Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
+    }
+}
