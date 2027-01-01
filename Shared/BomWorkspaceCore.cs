@@ -43,19 +43,35 @@ internal static class BomWorkspaceCore{
   if(a[7]!=""){if(a[8]==""||!Regex.IsMatch(a[7],@"\A[0-9]{1,18}(?:\.[0-9]{1,6})?\z")||!decimal.TryParse(a[7],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var v))throw new ArgumentException("수량은 0 이상의 수(소수 6자리 이하)이며 단위도 필요합니다.");a[7]=v.ToString("0.######",CultureInfo.InvariantCulture);}
   return new(a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8]);
  }
- // Db.Text decodes a zero-terminated UTF-8 pointer. Before granting the new line-break
- // allowance, compare the full source snapshot against persisted bytes, including fields
- // copied into the new revision other than the particular field needing the allowance.
- static bool MatchesRawSourceRow(Db db,string project,Row row)=>db.Query(
-  "SELECT 1 FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id "+
-  "WHERE p.id=? AND p.project_id=? AND p.version=? AND "+
-  "CAST(p.number AS BLOB)=CAST(? AS BLOB) AND CAST(p.name AS BLOB)=CAST(? AS BLOB) AND "+
-  "CAST(p.vendor AS BLOB)=CAST(? AS BLOB) AND CAST(p.model AS BLOB)=CAST(? AS BLOB) AND "+
-  "CAST(p.kind AS BLOB)=CAST(? AS BLOB) AND CAST(p.revision AS BLOB)=CAST(? AS BLOB) AND "+
-  "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(? AS BLOB) AND "+
-  "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(? AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(? AS BLOB) AND "+
-  "CAST(COALESCE(q.issue,'') AS BLOB)=CAST(? AS BLOB)",
-  r=>r.Integer(0),row.Id,project,row.Version,row.Number,row.Name,row.Vendor,row.Model,row.Kind,row.Revision,row.Drawing,row.Quantity,row.Unit,row.QuantityIssue).Count==1;
+ // Validate only rows that will actually be copied. Compare persisted SQLite BLOB
+ // values directly inside the original transaction; don't materialize hex/large
+ // malformed strings or change the global zero-terminated Db.Text decoder.
+ static bool MatchesRawSourceRows(Db db,string project,Row[] rows,HashSet<string> multiline){
+  // 13 parameters per row + 2 project parameters, at most 834 per statement.
+  // Keep SQLite's exact version predicate for the previous multiline exception;
+  // other rows retain the existing decoded source identity/version validation.
+  foreach(var batch in rows.Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?,?,?,?,?,?,?,?,?,?,?,?,?)"));
+   var args=new List<object>(batch.Length*13+2);
+   foreach(var row in batch)args.AddRange(new object[]{row.Id,row.Version,multiline.Contains(row.Id)?1:0,row.Number,row.Name,row.Vendor,row.Model,row.Kind,row.Revision,row.Drawing,row.Quantity,row.Unit,row.QuantityIssue});
+   args.Add(project);args.Add(project);
+   var count=db.Query(
+    "WITH expected(row_id,row_version,check_version,f0,f1,f2,f3,f4,f5,f6,f7,f8,f9) AS (VALUES "+values+") "+
+    "SELECT COUNT(*) FROM expected e WHERE (SELECT COUNT(*) FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id "+
+    "WHERE p.id=e.row_id AND p.project_id=? AND (e.check_version=0 OR p.version=e.row_version) AND CAST(p.id AS BLOB)=CAST(e.row_id AS BLOB) AND CAST(p.project_id AS BLOB)=CAST(? AS BLOB) AND "+
+    "CAST(p.number AS BLOB)=CAST(e.f0 AS BLOB) AND CAST(p.name AS BLOB)=CAST(e.f1 AS BLOB) AND "+
+    "CAST(p.vendor AS BLOB)=CAST(e.f2 AS BLOB) AND CAST(p.model AS BLOB)=CAST(e.f3 AS BLOB) AND "+
+    "CAST(p.kind AS BLOB)=CAST(e.f4 AS BLOB) AND CAST(p.revision AS BLOB)=CAST(e.f5 AS BLOB) AND "+
+    "CAST(COALESCE(src.drawing,p.drawing) AS BLOB)=CAST(e.f6 AS BLOB) AND "+
+    "CAST(COALESCE(q.quantity,'') AS BLOB)=CAST(e.f7 AS BLOB) AND CAST(COALESCE(q.unit,'') AS BLOB)=CAST(e.f8 AS BLOB) AND "+
+    "CAST(COALESCE(q.issue,'') AS BLOB)=CAST(e.f9 AS BLOB))=1",r=>r.Integer(0),args.ToArray()).Single();
+   if(count!=batch.Length)return false;
+  }
+  return true;
+ }
+ static bool MatchesRawProjectName(Db db,string family,string name)=>db.Query(
+  "SELECT COUNT(*) FROM projects WHERE id=? AND CAST(id AS BLOB)=CAST(? AS BLOB) AND CAST(name AS BLOB)=CAST(? AS BLOB)",
+  r=>r.Integer(0),family,family,name).Single()==1;
  static StoreResult<RevisionCreated> Fail(int code,string msg)=>new(code,null,msg);
  internal static StoreResult<RevisionCreated> Save(string file,Func<Db,StorageActor?> resolve,string id,Func<Snapshot,Commit?> make){
   using var db=new Db(file,false,false);StoreResult<RevisionCreated> result=new(404,null);try{db.Transaction(()=>{
@@ -64,16 +80,18 @@ internal static class BomWorkspaceCore{
    var s=Load(db,id);if(s==null)return;var q=make(s);if(q==null){result=Fail(409,"선택한 품목 개정이 달라졌습니다. 새로 읽어 주세요.");return;}
    if(s.Archived||s.Stamp!=q.ExpectedStamp){result=Fail(409,"다른 사용자가 먼저 저장했습니다. 현재 초안은 남겨 두었습니다. 최신 BOM을 확인하세요.");return;}
    if(!ValidText(q.Reason,160)||String.IsNullOrWhiteSpace(q.Reason)||q.Rows==null||q.Rows.Length<1||q.Rows.Length>BomImportLimits.MaxRows){result=Fail(400,"변경 사유(1~160자)와 1~10,000행 BOM을 확인하세요.");return;}
-   var origin=s.Rows.ToDictionary(x=>x.Id,StringComparer.Ordinal);var used=new HashSet<string>(StringComparer.Ordinal);var all=new List<(Row? Source,Fields F)>(q.Rows.Length);long canonical=BomImportLimits.CanonicalHeaderBudget;
+   var origin=s.Rows.ToDictionary(x=>x.Id,StringComparer.Ordinal);var used=new HashSet<string>(StringComparer.Ordinal);var multiline=new HashSet<string>(StringComparer.Ordinal);var all=new List<(Row? Source,Fields F)>(q.Rows.Length);long canonical=BomImportLimits.CanonicalHeaderBudget;
    foreach(var item in q.Rows){if(item?.Fields==null){result=Fail(400,"빈 행을 정리하세요.");return;}Row? src=null;
     if(!string.IsNullOrEmpty(item.Id)){if(!used.Add(item.Id)||!origin.TryGetValue(item.Id,out src)||src.Version!=item.ExpectedVersion){result=Fail(409,"행을 다시 확인하세요. 다른 BOM의 행이나 오래된 값은 저장하지 않습니다.");return;}}
     else if(item.ExpectedVersion!=0){result=Fail(400,"신규 행의 버전이 잘못됐습니다.");return;}
     // Preserve pre-existing unavailable/multiline inputs exactly when a row is untouched; edited cells are validated.
     var sourceFields=src==null?null:AsFields(src);bool retainedLineBreak=false;var f=sourceFields!=null&&sourceFields==item.Fields?item.Fields:Normalize(item.Fields,sourceFields,out retainedLineBreak);
-    if(retainedLineBreak&&(src==null||!MatchesRawSourceRow(db,id,src))){result=Fail(400,"기존 원본 행의 텍스트를 정확히 확인할 수 없습니다.");return;}
+    if(retainedLineBreak&&src!=null)multiline.Add(src.Id);
     canonical+=BomImportLimits.CanonicalRowChars(new[]{f.Number,f.Name,f.Vendor,f.Model,f.Kind,f.Revision,f.Drawing,f.Quantity,f.Unit});if(!BomImportLimits.Fits(canonical)){result=Fail(400,"BOM 텍스트 용량 한도를 초과하여 개정을 저장하지 않았습니다.");return;}all.Add((src,f));
    }
    if(all.Count==s.Rows.Length&&all.Select((x,i)=>x.Source?.Id==s.Rows[i].Id&&x.F==AsFields(s.Rows[i])).All(v=>v)){result=Fail(400,"저장할 변경이 없습니다.");return;}
+   if(!MatchesRawSourceRows(db,id,all.Where(x=>x.Source!=null).Select(x=>x.Source!).ToArray(),multiline)){result=Fail(400,"기존 원본 행의 텍스트를 정확히 확인할 수 없습니다.");return;}
+   if(!MatchesRawProjectName(db,s.Family,s.History[0].Name)){result=Fail(400,"기존 BOM 이름의 원본 텍스트를 정확히 확인할 수 없습니다.");return;}
    string newid=Guid.NewGuid().ToString("N"),now=Time();int next=s.Revision+1;
    string baseName=s.History[0].Name;string name=baseName+" · 개정 "+next;db.Exec("INSERT INTO projects(id,name,created) VALUES(?,?,?)",newid,name,now);
    db.Exec("INSERT INTO bom_revision_links VALUES(?,?,?,?,?,?)",newid,s.Family,id,next,q.Reason!.Trim(),now);
