@@ -4,7 +4,9 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.10-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.10-preview/BOMDesk-Windows-x64-FrameworkDependent-7b64e26b-v0.1.10-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.10-preview)
+**[Download v0.1.12-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.12-preview/BOMDesk-Windows-x64-FrameworkDependent-88312f4b-v0.1.12-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.12-preview)
+
+Published 2027-01-01 (UTC) · [Source commit `88312f4b`](https://github.com/EdwardMoon85/BOMDesk/commit/88312f4be570c0915da71a320cc83ee998710d68).
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
@@ -49,10 +51,10 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 **Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-7b64e26b-v0.1.10-preview.zip"
+Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-88312f4b-v0.1.12-preview.zip"
 ```
 
-For v0.1.10-preview, the expected SHA-256 is `ccbee397df14fff0d2adc9a1d749aa08aab5637ffeb54bdee55bc110b364cd7b`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.10-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+For v0.1.12-preview, the expected SHA-256 is `4de9208373187013cdf47684a87b88b3a6b512e7fb7e47d25182d7cef4501a6b`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.12-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## What you can do
 
