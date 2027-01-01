@@ -123,6 +123,9 @@ internal static class XlsxBom
                     .Where(kv=>kv.Item2.Length>0)
                     .ToLookup(kv=>BomExchange.NormalizeHeader(kv.Item2),kv=>kv.Key,StringComparer.Ordinal);
                 if(!Headers.All(h=>headings.Contains(h)))continue;
+                // A detected BOM header must not silently omit a formula-valued optional or duplicate column.
+                if(cells.Values.Any(c=>c.Elements(ns+"f").Any()))
+                    throw Bad($"BOM {rowLabel}행 헤더에 수식이 있습니다. 값으로 붙여넣고 다시 시도하세요.");
                 if(Headers.Any(h=>headings[h].Count()!=1))throw Bad("BOM 헤더가 중복됩니다.");
                 var optional=includeQuantity ? QuantityHeaders.Where(headings.Contains).ToArray() : [];
                 if(includeQuantity && (optional.Any(h=>headings[h].Count()!=1) ||
