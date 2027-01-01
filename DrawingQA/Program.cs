@@ -123,7 +123,7 @@ internal static class Program
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess || args.Length != 2 || args[0] != "--empty-dir" ||
             !Path.IsPathFullyQualified(args[1]) || !Directory.Exists(args[1]) || Directory.EnumerateFileSystemEntries(args[1]).Any()) return 2;
-        try { Task.Run(() => Test(args[1])).GetAwaiter().GetResult(); Console.WriteLine($"{passed} generated-fixture checks passed."); return 0; }
+        try { Task.Run(() => {Test(args[1]);SchemaGuardQa.Run(args[1],Check);}).GetAwaiter().GetResult(); Console.WriteLine($"{passed} generated-fixture checks passed."); return 0; }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
 }

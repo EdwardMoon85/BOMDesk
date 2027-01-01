@@ -24,6 +24,10 @@ internal static class DatabaseSnapshot{
   if(db.Query("SELECT 1 FROM sqlite_schema WHERE name='bom_quantities' COLLATE NOCASE",r=>r.Integer(0)).Count!=0){
    Table("bom_quantities","part_id","TEXT","record_number","quantity","unit","issue");Ref("bom_quantities","part_id","parts","id");
   }
+  // A genuine pre-drawing database has no such table and may be upgraded. If present, it must be compatible.
+  if(db.Query("SELECT 1 FROM sqlite_schema WHERE name='bd_local_drawing_v1' COLLATE NOCASE",r=>r.Integer(0)).Count!=0){
+   Table("bd_local_drawing_v1","part_id","TEXT","link_token","row_version","path","kind","sha256","bytes","linked_at");Ref("bd_local_drawing_v1","part_id","parts","id");
+  }
  }
  internal static void InitializeLocal(string path,Action<Db> ensure){
   if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.StartsWith("//"))throw new ArgumentException("Use an absolute local database file.");
