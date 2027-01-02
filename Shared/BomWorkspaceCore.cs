@@ -11,6 +11,7 @@ internal static class BomWorkspaceCore{
  internal sealed record Catalog(string Number,string Name,string Vendor,string Model,string Kind,string Revision,string Drawing);
  internal sealed record RevisionCreated(string Id,string Name,int Revision);
  internal sealed record ProjectEntry(string Id,string Name,int Revision,int RowCount);
+ internal sealed record NavigationProject(ProjectEntry Project,bool Verified);
  internal sealed record AccessEntry(bool CanEdit,bool Archived);
  internal static void Init(Db db){db.Exec("CREATE TABLE IF NOT EXISTS bom_revision_links(project_id TEXT PRIMARY KEY REFERENCES projects(id),family_id TEXT NOT NULL REFERENCES projects(id),parent_id TEXT NOT NULL UNIQUE REFERENCES projects(id),rev INTEGER NOT NULL,reason TEXT NOT NULL,at TEXT NOT NULL, UNIQUE(family_id,rev))");db.Exec("CREATE TABLE IF NOT EXISTS bom_source_drawing(part_id TEXT PRIMARY KEY REFERENCES parts(id),drawing TEXT NOT NULL)");db.Exec("INSERT OR IGNORE INTO bom_source_drawing(part_id,drawing) SELECT id,drawing FROM parts");}
  static string Time()=>DateTime.UtcNow.ToString("O");
@@ -146,12 +147,52 @@ internal static class BomWorkspaceCore{
   object[] args=[];if(u.Account!=null){where+=" AND EXISTS(SELECT 1 FROM bd_grants g WHERE g.account=? AND g.family=COALESCE(b.family_id,p.id))";args=[u.Account];}
   return (where,args);
  }
+ const string ProjectProjection="p.id,"+ProjectDisplayName+",COALESCE(b.rev,1),(SELECT COUNT(*) FROM parts x WHERE x.project_id=p.id)";
+ static ProjectEntry ReadProjectEntry(Db.Statement r)=>new(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3));
  static ProjectEntry[] ReadProjectEntries(Db db,(string Where,object[] Args) scope){
-  string sql="SELECT p.id,"+ProjectDisplayName+",COALESCE(b.rev,1),(SELECT COUNT(*) FROM parts x WHERE x.project_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE "+scope.Where;
-  return db.Query(sql+" ORDER BY p.created DESC,p.id",r=>new ProjectEntry(r.Text(0),r.Text(1),(int)r.Integer(2),(int)r.Integer(3)),scope.Args).ToArray();
+  string sql="SELECT "+ProjectProjection+" FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE "+scope.Where;
+  return db.Query(sql+" ORDER BY p.created DESC,p.id",ReadProjectEntry,scope.Args).ToArray();
  }
  internal static StoreResult<ProjectEntry[]> Projects(string file,Func<Db,StorageActor?> auth)=>StorageAccess.Read(file,auth,(db,u)=>
   new StoreResult<ProjectEntry[]>(200,ReadProjectEntries(db,ProjectScope(u))));
+ // An ordinary displayed local record needs provenance from this same scoped read.
+ // Common unique decoded IDs need only indexed raw-ID verification; full signatures
+ // are re-projected solely for duplicate decoded-ID groups, never raw hex or rowid.
+ static HashSet<string> ReadRawCurrentIds(Db db,(string Where,object[] Args) scope,string[] ids){
+  var valid=new HashSet<string>(StringComparer.Ordinal);
+  foreach(var batch in ids.Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?)"));var args=batch.Cast<object>().Concat(scope.Args).ToArray();
+   foreach(var id in db.Query("WITH expected(id) AS (VALUES "+values+") SELECT e.id FROM expected e JOIN projects p ON p.id=e.id LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE CAST(p.id AS BLOB)=CAST(e.id AS BLOB) AND "+scope.Where,r=>r.Text(0),args))valid.Add(id);
+  }
+  return valid;
+ }
+ static ProjectEntry[] ReadRawCurrentEntries(Db db,(string Where,object[] Args) scope,string[] ids){
+  var exact=new List<ProjectEntry>();
+  foreach(var batch in ids.Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?)"));var args=batch.Cast<object>().Concat(scope.Args).ToArray();
+   exact.AddRange(db.Query("WITH expected(id) AS (VALUES "+values+") SELECT "+ProjectProjection+" FROM expected e JOIN projects p ON p.id=e.id LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE CAST(p.id AS BLOB)=CAST(e.id AS BLOB) AND "+scope.Where,ReadProjectEntry,args));
+  }
+  return exact.ToArray();
+ }
+ internal static StoreResult<NavigationProject[]> ProjectsForNavigation(string file,Func<Db,StorageActor?> auth)=>StorageAccess.Read(file,auth,(db,u)=>{
+  var scope=ProjectScope(u);var projects=ReadProjectEntries(db,scope);var groups=projects.GroupBy(x=>x.Id,StringComparer.Ordinal).ToArray();
+  var validIds=ReadRawCurrentIds(db,scope,groups.Select(g=>g.Key).ToArray());
+  var duplicates=ReadRawCurrentEntries(db,scope,groups.Where(g=>g.Count()>1&&validIds.Contains(g.Key)).Select(g=>g.Key).ToArray()).ToDictionary(p=>p.Id,StringComparer.Ordinal);
+  var verified=new HashSet<ProjectEntry>();
+  foreach(var group in groups){
+   if(!validIds.Contains(group.Key))continue;
+   if(group.Count()==1)verified.Add(group.Single());
+   else if(duplicates.TryGetValue(group.Key,out var exact)&&group.Count(p=>p==exact)==1)verified.Add(exact);
+  }
+  return new StoreResult<NavigationProject[]>(200,projects.Select(p=>new NavigationProject(p,verified.Contains(p))).ToArray());
+ });
+ // The actual displayed object must be verified by the local repository first.
+ // Recheck its exact current scoped signature and read that snapshot in one transaction.
+ internal static StoreResult<Snapshot> SnapshotForCurrentSelection(string file,Func<Db,StorageActor?> auth,ProjectEntry expected)=>StorageAccess.Read(file,auth,(db,u)=>{
+  var exact=ReadRawCurrentEntries(db,ProjectScope(u),[expected.Id]);
+  if(exact.Length!=1||exact[0]!=expected)return new StoreResult<Snapshot>(400,null,"The selected current BOM identity could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+  return ReadSnapshot(db,u,expected.Id);
+ });
  // The local Sample action may automatically open a matching current head. Verify only its decoded
  // name matches, using the same transaction, effective family title and eligible current-head scope.
  // A decoded ID alias cannot refer to another eligible exact match: duplicate decoded IDs fail first.
