@@ -12,6 +12,14 @@ internal static class BomWorkspaceCore{
  internal sealed record RevisionCreated(string Id,string Name,int Revision);
  internal sealed record ProjectEntry(string Id,string Name,int Revision,int RowCount);
  internal sealed record NavigationProject(ProjectEntry Project,bool Verified);
+ internal sealed record NavigationSnapshot(Snapshot Snapshot,bool[] VerifiedHistory);
+ internal abstract record NavigationOrigin(string Id);
+ internal sealed record ExactNavigationOrigin(string ProjectId):NavigationOrigin(ProjectId);
+ internal sealed record CurrentNavigationOrigin(ProjectEntry Entry):NavigationOrigin(Entry.Id);
+ internal sealed record SampleNavigationOrigin(ProjectEntry Entry,string Name):NavigationOrigin(Entry.Id);
+ internal sealed record HistoryNavigationOrigin(string Family,Hist Entry):NavigationOrigin(Entry.Id);
+ internal sealed record KnownNavigationOrigin(string ProjectId,string Family,int Revision):NavigationOrigin(ProjectId);
+ internal sealed record ImportNavigationOrigin(BomImportCore.ExistingName Entry,string Family,int Revision):NavigationOrigin(Entry.Id);
  internal sealed record AccessEntry(bool CanEdit,bool Archived);
  internal static void Init(Db db){db.Exec("CREATE TABLE IF NOT EXISTS bom_revision_links(project_id TEXT PRIMARY KEY REFERENCES projects(id),family_id TEXT NOT NULL REFERENCES projects(id),parent_id TEXT NOT NULL UNIQUE REFERENCES projects(id),rev INTEGER NOT NULL,reason TEXT NOT NULL,at TEXT NOT NULL, UNIQUE(family_id,rev))");db.Exec("CREATE TABLE IF NOT EXISTS bom_source_drawing(part_id TEXT PRIMARY KEY REFERENCES parts(id),drawing TEXT NOT NULL)");db.Exec("INSERT OR IGNORE INTO bom_source_drawing(part_id,drawing) SELECT id,drawing FROM parts");}
  static string Time()=>DateTime.UtcNow.ToString("O");
@@ -26,7 +34,7 @@ internal static class BomWorkspaceCore{
  static Fields AsFields(Row r)=>new(r.Number,r.Name,r.Vendor,r.Model,r.Kind,r.Revision,r.Drawing,r.Quantity,r.Unit);
  static Snapshot? Load(Db db,string id){
   var row=db.Query("SELECT p.name,COALESCE(b.family_id,p.id),COALESCE(b.rev,1),EXISTS(SELECT 1 FROM bom_revision_links successor WHERE successor.parent_id=p.id) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=?",r=>(r.Text(0),r.Text(1),(int)r.Integer(2),r.Integer(3)!=0),id);if(row.Count==0)return null;
-  var (name,family,rev,hasSuccessor)=row[0];var hist=db.Query("SELECT p.id,p.name,COALESCE(b.rev,1),COALESCE(b.parent_id,''),COALESCE(b.reason,''),COALESCE(b.at,p.created) FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? OR b.family_id=? ORDER BY COALESCE(b.rev,1)",r=>new Hist(r.Text(0),r.Text(1),(int)r.Integer(2),r.Text(3),r.Text(4),r.Text(5)),family,family);
+  var (name,family,rev,hasSuccessor)=row[0];var hist=db.Query("SELECT "+NavigationHistoryProjection+" FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? OR b.family_id=? ORDER BY COALESCE(b.rev,1)",ReadNavigationHistory,family,family);
   long stamp=db.Query("SELECT COALESCE(MAX(id),0) FROM history WHERE project_id=?",r=>r.Integer(0),id).Single();
   var rows=db.Query("SELECT "+Columns+" FROM parts p LEFT JOIN bom_source_drawing src ON src.part_id=p.id LEFT JOIN bom_quantities q ON q.part_id=p.id WHERE p.project_id=? ORDER BY p.rowid",Read,id);
   // Keep the existing conservative count guard; an actual successor also archives a numbered-gap revision.
@@ -186,11 +194,14 @@ internal static class BomWorkspaceCore{
   }
   return new StoreResult<NavigationProject[]>(200,projects.Select(p=>new NavigationProject(p,verified.Contains(p))).ToArray());
  });
+ static bool MatchesCurrentSelection(Db db,StorageActor u,ProjectEntry expected){
+  var exact=ReadRawCurrentEntries(db,ProjectScope(u),[expected.Id]);
+  return exact.Length==1&&exact[0]==expected;
+ }
  // The actual displayed object must be verified by the local repository first.
  // Recheck its exact current scoped signature and read that snapshot in one transaction.
  internal static StoreResult<Snapshot> SnapshotForCurrentSelection(string file,Func<Db,StorageActor?> auth,ProjectEntry expected)=>StorageAccess.Read(file,auth,(db,u)=>{
-  var exact=ReadRawCurrentEntries(db,ProjectScope(u),[expected.Id]);
-  if(exact.Length!=1||exact[0]!=expected)return new StoreResult<Snapshot>(400,null,"The selected current BOM identity could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+  if(!MatchesCurrentSelection(db,u,expected))return new StoreResult<Snapshot>(400,null,"The selected current BOM identity could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
   return ReadSnapshot(db,u,expected.Id);
  });
  // The local Sample action may automatically open a matching current head. Verify only its decoded
@@ -214,6 +225,81 @@ internal static class BomWorkspaceCore{
   if(!MatchesRawSampleProjects(db,scope,projects.Where(p=>p.Name==name).ToArray(),name))
    return new StoreResult<ProjectEntry[]>(400,null,"A matching saved BOM name could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
   return new StoreResult<ProjectEntry[]>(200,projects);
+ });
+ // Local selected-origin snapshots are separate from the existing general snapshot/output/wire APIs.
+ // All raw identity checks, the snapshot itself and its returned history proof share this read transaction.
+ sealed record RawNavigationIdentity(string Id,string Family,int Revision);
+ static StoreResult<NavigationSnapshot> NavigationIdentityInvalid()=>new StoreResult<NavigationSnapshot>(400,null,"The selected local BOM identity could not be verified exactly.") with{ErrorCode=StorageErrors.RawSourceMismatch};
+ static RawNavigationIdentity? ReadRawNavigationIdentity(Db db,string id){
+  const string from=" FROM projects p LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE p.id=? AND CAST(p.id AS BLOB)=CAST(? AS BLOB)";
+  var identity=db.Query("SELECT p.id,COALESCE(b.family_id,p.id),COALESCE(b.rev,1)"+from,r=>new RawNavigationIdentity(r.Text(0),r.Text(1),(int)r.Integer(2)),id,id).SingleOrDefault();
+  if(identity==null)return null;
+  // The family used by Load/ReadSnapshot must also be the exact persisted family, not a decoded alias.
+  bool exact=db.Query("SELECT 1"+from+" AND CAST(COALESCE(b.family_id,p.id) AS BLOB)=CAST(? AS BLOB) AND COALESCE(b.rev,1)=?",r=>r.Integer(0),id,id,identity.Family,identity.Revision).Count==1;
+  return exact?identity:null;
+ }
+ const string NavigationHistoryProjection="p.id,p.name,COALESCE(b.rev,1),COALESCE(b.parent_id,''),COALESCE(b.reason,''),COALESCE(b.at,p.created)";
+ static Hist ReadNavigationHistory(Db.Statement r)=>new(r.Text(0),r.Text(1),(int)r.Integer(2),r.Text(3),r.Text(4),r.Text(5));
+ static Hist[] ReadExactFamilyHistory(Db db,string family,IEnumerable<(string Id,int Revision)> identities){
+  var exact=new List<Hist>();
+  foreach(var batch in identities.Distinct().Chunk(64)){
+   var values=string.Join(",",batch.Select(_=>"(?,?)"));
+   var args=new List<object>(batch.Length*2+3);
+   foreach(var item in batch)args.AddRange(new object[]{item.Id,item.Revision});
+   args.AddRange(new object[]{family,family,family});
+   // Origination and fresh selection use the same exact numeric revision predicate.
+   // A legacy nonnumeric/fractional SQLite value must not inherit its decoded integer's proof.
+   exact.AddRange(db.Query("WITH expected(id,rev) AS (VALUES "+values+") SELECT "+NavigationHistoryProjection+
+    " FROM expected e JOIN projects p ON p.id=e.id LEFT JOIN bom_revision_links b ON b.project_id=p.id WHERE CAST(p.id AS BLOB)=CAST(e.id AS BLOB) AND COALESCE(b.rev,1)=e.rev AND (p.id=? OR b.family_id=?) AND CAST(COALESCE(b.family_id,p.id) AS BLOB)=CAST(? AS BLOB)",
+    ReadNavigationHistory,args.ToArray()));
+  }
+  return exact.ToArray();
+ }
+ static bool[] VerifiedHistory(Db db,Snapshot snapshot){
+  var groups=snapshot.History.GroupBy(h=>h.Id,StringComparer.Ordinal).ToArray();
+  var exact=ReadExactFamilyHistory(db,snapshot.Family,snapshot.History.Select(h=>(h.Id,h.Revision))).ToDictionary(h=>h.Id,StringComparer.Ordinal);
+  var verified=new HashSet<Hist>();
+  foreach(var group in groups)if(exact.TryGetValue(group.Key,out var row)&&group.Count(h=>h==row)==1)verified.Add(row);
+  return snapshot.History.Select(h=>verified.Contains(h)).ToArray();
+ }
+ static bool MatchesNavigationImport(Db db,BomImportCore.ExistingName entry){
+  // The same stored-name equality as the original import conflict query; Created is a decoded
+  // display signature, not a global raw-text or canonical-timestamp policy.
+  var current=db.Query("SELECT p.id,p.name,p.created FROM projects p WHERE p.id=? AND CAST(p.id AS BLOB)=CAST(? AS BLOB) AND p.name=? COLLATE BINARY",
+   r=>new BomImportCore.ExistingName(r.Text(0),r.Text(1),r.Text(2)),entry.Id,entry.Id,entry.Name);
+  return current.Count==1&&current[0]==entry;
+ }
+ internal static StoreResult<NavigationSnapshot> SnapshotForNavigation(string file,Func<Db,StorageActor?> auth,NavigationOrigin origin)=>StorageAccess.Read(file,auth,(db,u)=>{
+  // Keep existing denial/no-value semantics for an exact scoped target. The existing public routes
+  // remain unchanged; unverified local selection origins are typed 400 rather than a fallback.
+  if(u.Account!=null){var family=StorageAccess.Family(db,origin.Id);if(family==null||StorageAccess.Role(db,u.Account,family)==null)return new StoreResult<NavigationSnapshot>(403,null);}
+  var identity=ReadRawNavigationIdentity(db,origin.Id);
+  if(identity==null){
+   if(origin is ExactNavigationOrigin){var prior=ReadSnapshot(db,u,origin.Id);if(prior.Status!=200)return new StoreResult<NavigationSnapshot>(prior.Status,null,prior.Error){ErrorCode=prior.ErrorCode};}
+   return NavigationIdentityInvalid();
+  }
+  bool selected=origin switch{
+   ExactNavigationOrigin=>true,
+   CurrentNavigationOrigin current=>MatchesCurrentSelection(db,u,current.Entry),
+   SampleNavigationOrigin sample=>sample.Entry.Name==sample.Name&&MatchesCurrentSelection(db,u,sample.Entry)&&MatchesRawSampleProjects(db,ProjectScope(u),[sample.Entry],sample.Name),
+   HistoryNavigationOrigin history=>identity.Family==history.Family&&identity.Revision==history.Entry.Revision&&ReadExactFamilyHistory(db,history.Family,[(history.Entry.Id,history.Entry.Revision)]).SequenceEqual([history.Entry]),
+   KnownNavigationOrigin known=>identity.Family==known.Family&&identity.Revision==known.Revision,
+   ImportNavigationOrigin import=>identity.Family==import.Family&&identity.Revision==import.Revision&&MatchesNavigationImport(db,import.Entry),
+   _=>false
+  };
+  if(!selected)return NavigationIdentityInvalid();
+  var result=ReadSnapshot(db,u,identity.Id);
+  if(result.Status!=200||result.Value==null)return new StoreResult<NavigationSnapshot>(result.Status,null,result.Error){ErrorCode=result.ErrorCode};
+  var snapshot=result.Value;
+  if(snapshot.Id!=identity.Id||snapshot.Family!=identity.Family||snapshot.Revision!=identity.Revision)return NavigationIdentityInvalid();
+  // Preserve the existing conservative own-history uniqueness guard before any view is published.
+  // We may mark a distinct historical source while viewing a safe head, but never widen a graph
+  // whose own decoded ID is ambiguous. An adjacent raw Parent suffix alone is not target identity.
+  var own=snapshot.History.Select((h,i)=>(h,i)).Where(x=>x.h.Id==snapshot.Id).ToArray();
+  if(own.Length!=1||own[0].h.Revision!=snapshot.Revision)return NavigationIdentityInvalid();
+  var marks=VerifiedHistory(db,snapshot);
+  if(!marks[own[0].i])return NavigationIdentityInvalid();
+  return new StoreResult<NavigationSnapshot>(200,new NavigationSnapshot(snapshot,marks));
  });
  // Catalog groups are an exact copy projection of the selected source snapshot.
  // Only verify the returned representatives; no raw hex/materialization or global decoder changes.

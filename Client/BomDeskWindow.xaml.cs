@@ -138,8 +138,8 @@ public partial class BomDeskWindow:Window{
  void ReplaceRows(IEnumerable<DeskRow> listRows){EndCell();var next=listRows.Select(DraftPart.From).ToArray();foreach(var r in next)Track(r);Sheet.SelectedItems.Clear();rows.Replace(next);view?.Refresh();}
  // Read and validate a requested snapshot before publishing any new project selection.
  async Task<DeskSnapshot> ReadExactSnapshot(string id){
-  var snapshot=await api.Snapshot(id);
-  if(!MatchesRequestedSnapshot(snapshot,id))throw new InvalidDataException("BOM snapshot identity does not match the selected revision.");
+  var snapshot=embedded==null?await api.Snapshot(id):await embedded.ExactNavigationSnapshotFor(id);
+  if(!MatchesRequestedSnapshot(snapshot,id)){if(embedded!=null)throw new CurrentProjectIdentityException();throw new InvalidDataException("BOM snapshot identity does not match the selected revision.");}
   return snapshot;
  }
  ProjectIdentityHints projectIdentity=ProjectIdentityHints.Empty;
@@ -148,6 +148,30 @@ public partial class BomDeskWindow:Window{
   loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=project!=null&&CanHighlightCurrent(project)?project:null;Projects.SelectedItem=selected;}finally{loading=false;}
  }
  bool CanHighlightCurrent(DeskProject p)=>embedded==null||embedded.CanNavigateCurrent(p);
+ // Publish only local documents whose own actual history item has already been certified
+ // by the same-transaction repository gateway. Preserve the previous conservative unique-ID rule.
+ void RequireLocalPublication(string id,DeskSnapshot snapshot){
+  if(embedded is {} local&&(!MatchesRequestedSnapshot(snapshot,id)||!local.CanNavigateHistory(snapshot,snapshot.History.Single(h=>h.Id==id))))throw new CurrentProjectIdentityException();
+ }
+ HashSet<string> VerifiedFamilyIds(DeskSnapshot snapshot)=>snapshot.History.Where(h=>embedded==null||embedded.CanNavigateHistory(snapshot,h)).Select(h=>h.Id).ToHashSet(StringComparer.Ordinal);
+ void ApplyOpenedDocument(DeskProject[] visible,string id,DeskSnapshot snapshot){
+  RequireLocalPublication(id,snapshot);confirmedNoProjects=false;
+  var family=VerifiedFamilyIds(snapshot);
+  var heads=visible.Where(p=>family.Contains(p.Id)&&CanHighlightCurrent(p)).Take(2).ToArray();
+  ApplyProjectList(visible,heads.Length==1?heads[0]:null);ShowSnapshot(id,snapshot);
+ }
+ async Task ReloadLocalDocument(DeskSnapshot source){
+  confirmedNoProjects=false;var visible=await api.Projects();var snapshot=await embedded!.ReloadSnapshotFor(source);ApplyOpenedDocument(visible,source.Id,snapshot);
+ }
+ async Task LoadSampleCurrent(DeskProject target,string name){
+  confirmedNoProjects=false;var visible=await api.Projects();var snapshot=await embedded!.SampleSnapshotFor(target,name);ApplyOpenedDocument(visible,target.Id,snapshot);
+ }
+ async Task OpenVerifiedLocalImport(ImportOutcome outcome,bool announceFile){
+  try{
+   var snapshot=await embedded!.SelectedImportSnapshotFor(outcome);var visible=await api.Projects();
+   ApplyOpenedDocument(visible,snapshot.Id,snapshot);if(announceFile)Msg("ImportOpenedExisting");
+  }catch(CurrentProjectIdentityException){Msg("ImportNotOpened");}
+ }
  async Task<DeskSnapshot> ReadCurrentProject(DeskProject target){
   if(embedded==null){
    var remote=await ReadExactSnapshot(target.Id);
@@ -179,14 +203,11 @@ public partial class BomDeskWindow:Window{
     throw;
    }
   }else snapshot=await ReadExactSnapshot(requested);
-  var family=snapshot.History.Select(h=>h.Id).ToHashSet(StringComparer.Ordinal);
-  var heads=visible.Where(p=>family.Contains(p.Id)&&CanHighlightCurrent(p)).Take(2).ToArray();
-  ApplyProjectList(visible,heads.Length==1?heads[0]:null);
-  ShowSnapshot(requested,snapshot);
+  ApplyOpenedDocument(visible,requested,snapshot);
  }
  async Task VerifyRemoteSessionOnly(){if(company==null)return;var x=await api.Session();if(x.Account!=company.Account)throw new DeskAccessException(401);company=x;offline=false;}
  async Task Open(string id){var snapshot=await ReadExactSnapshot(id);ShowSnapshot(id,snapshot);}
- void ShowSnapshot(string id,DeskSnapshot snapshot){CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
+ void ShowSnapshot(string id,DeskSnapshot snapshot){RequireLocalPublication(id,snapshot);CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
  void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;var q=ProjectSearch.Text.Trim();loading=true;try{var exactId=q!=""&&list.Any(x=>x.Id==q);var filtered=list.Where(x=>q==""||x.Id==q||x.Name?.Contains(q,StringComparison.OrdinalIgnoreCase)==true).ToArray();Projects.Tag=projectIdentity with{ExactIdSearch=exactId};Projects.ItemsSource=filtered;Projects.SelectedItem=selected;}finally{loading=false;}}
  void ProjectChanged(object sender,SelectionChangedEventArgs e){
   if(loading||Projects.SelectedItem is not DeskProject target||target==selected)return;
@@ -194,7 +215,7 @@ public partial class BomDeskWindow:Window{
   loading=true;try{Projects.SelectedItem=selected;}finally{loading=false;}
   if(editing||working){if(editing)Msg("DraftPending");return;}
   Dispatch(async()=>{
-   var snapshot=await ReadCurrentProject(target);
+   var snapshot=await ReadCurrentProject(target);RequireLocalPublication(target.Id,snapshot);
    loading=true;try{selected=target;Projects.SelectedItem=selected;}finally{loading=false;}
    ShowSnapshot(target.Id,snapshot);
   });
@@ -202,9 +223,9 @@ public partial class BomDeskWindow:Window{
  void HistoryChanged(object sender,SelectionChangedEventArgs e){
   if(loading||History.SelectedItem is not DeskHistory h||h.Id==doc?.Id)return;
   loading=true;try{var current=doc;History.SelectedItem=current==null?null:current.History.FirstOrDefault(x=>x.Id==current.Id);}finally{loading=false;}
-  if(working||editing||doc==null)return;
+  if(working||editing||doc==null)return;var owner=doc;
   Dispatch(async()=>{
-   var snapshot=await ReadExactSnapshot(h.Id);
+   var snapshot=embedded==null?await ReadExactSnapshot(h.Id):await embedded.HistorySnapshotFor(owner,h);
    if(snapshot.Revision!=h.Revision)throw new InvalidDataException("BOM revision does not match the selected history item.");
    ShowSnapshot(h.Id,snapshot);
   });
@@ -244,29 +265,29 @@ public partial class BomDeskWindow:Window{
   var targets=visible.Where(p=>p.Id==ticket.Id).Take(2).ToArray();
   if(targets.Length>1||(targets.Length==1&&targets[0].Revision!=ticket.Revision)){Msg("SavedWaiting");return;}
   // Projects lists family heads only; the written revision may already be archived.
-  var snapshot=await api.Snapshot(ticket.Id);
+  DeskSnapshot snapshot;try{snapshot=embedded==null?await api.Snapshot(ticket.Id):await embedded.ReceiptSnapshotFor(ticket.Id,ticket.Family,ticket.Revision);}catch(CurrentProjectIdentityException){Msg("SavedWaiting");return;}
   if(!MatchesRequestedSnapshot(snapshot,ticket.Id)||snapshot.Family!=ticket.Family||snapshot.Revision!=ticket.Revision){Msg("SavedWaiting");return;}
   loading=true;try{var current=targets.SingleOrDefault();selected=current!=null&&CanHighlightCurrent(current)?current:null;Projects.SelectedItem=selected;}finally{loading=false;}
   ShowSnapshot(ticket.Id,snapshot);displayedReceipt=ticket;Msg(ticket.Notice,ticket.Revision);
  }
- void RefreshClick(object s,RoutedEventArgs e){if(blocked)return;if(savedReceipt!=null){Dispatch(ReadSavedReceipt);return;}if(!editing&&displayedReceipt is {} shown&&doc?.Id==shown.Id){Dispatch(()=>BeginReceiptRead(shown));return;}if(editing){if(company!=null)Dispatch(async()=>{await VerifyRemote();if(doc?.Archived!=true)Msg("DraftPending");});else Msg("DraftPending");return;}Dispatch(()=>LoadProjects(doc?.Id??selected?.Id));}
- void SampleClick(object s,RoutedEventArgs e){if(company!=null||editing||working||blocked||offline)return;if(savedReceipt!=null){Msg("SavedWaiting");return;}bool english=UiText.Code=="en";DispatchMayWrite(async()=>{string n=DemoBomLibrary.NameFor(english);bool hadCachedMatch=list.Any(x=>x.Name==n);DeskProject[] visible;if(embedded is {} local){try{visible=await local.SampleProjects(n);}catch(SourceIntegrityException){Msg("SampleNameIntegrityInvalid");return;}}else visible=await api.Projects();if(visible==null||visible.Any(x=>x==null||x.Name==null||string.IsNullOrWhiteSpace(x.Id))){Msg("SampleListInvalid");return;}var matches=visible.Where(x=>x.Name==n).ToArray();if(matches.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=matches.Length){Msg("SampleListInvalid");return;}if(matches.Length>0){string? id=matches.Length==1?matches[0].Id:DeskDialogs.ChooseSample(this,matches);if(id!=null)await LoadProjects(id);return;}if(hadCachedMatch){Msg("SampleListChanged");return;}var r=await api.Import(n,DemoBomLibrary.CsvFor(english),(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id==null)return;if(r.Created){await BeginReceiptRead(new(r.Id,r.Id,1,null,null,"NewCreated"));return;}await LoadProjects(r.Id);});}
+ void RefreshClick(object s,RoutedEventArgs e){if(blocked)return;if(savedReceipt!=null){Dispatch(ReadSavedReceipt);return;}if(!editing&&displayedReceipt is {} shown&&doc?.Id==shown.Id){Dispatch(()=>BeginReceiptRead(shown));return;}if(editing){if(company!=null)Dispatch(async()=>{await VerifyRemote();if(doc?.Archived!=true)Msg("DraftPending");});else Msg("DraftPending");return;}if(embedded!=null&&doc is {} priorLocal)Dispatch(()=>ReloadLocalDocument(priorLocal));else Dispatch(()=>LoadProjects(doc?.Id??selected?.Id));}
+ void SampleClick(object s,RoutedEventArgs e){if(company!=null||editing||working||blocked||offline)return;if(savedReceipt!=null){Msg("SavedWaiting");return;}bool english=UiText.Code=="en";DispatchMayWrite(async()=>{string n=DemoBomLibrary.NameFor(english);bool hadCachedMatch=list.Any(x=>x.Name==n);DeskProject[] visible;if(embedded is {} local){try{visible=await local.SampleProjects(n);}catch(SourceIntegrityException){Msg("SampleNameIntegrityInvalid");return;}}else visible=await api.Projects();if(visible==null||visible.Any(x=>x==null||x.Name==null||string.IsNullOrWhiteSpace(x.Id))){Msg("SampleListInvalid");return;}var matches=visible.Where(x=>x.Name==n).ToArray();if(matches.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=matches.Length){Msg("SampleListInvalid");return;}if(matches.Length>0){string? id=matches.Length==1?matches[0].Id:DeskDialogs.ChooseSample(this,matches);if(id!=null){if(embedded!=null){var target=matches.SingleOrDefault(x=>x.Id==id);if(target==null){Msg("SampleListInvalid");return;}try{await LoadSampleCurrent(target,n);}catch(CurrentProjectIdentityException){Msg("SampleListChanged");}}else await LoadProjects(id);}return;}if(hadCachedMatch){Msg("SampleListChanged");return;}ImportOutcome r;try{r=await api.Import(n,DemoBomLibrary.CsvFor(english),(name,c)=>DeskDialogs.Collision(this,name,c));}catch(CurrentProjectIdentityException)when(embedded!=null){Msg("ImportNotOpened");return;}if(r.Id==null)return;if(r.Created){await BeginReceiptRead(new(r.Id,r.Id,1,null,null,"NewCreated"));return;}if(embedded!=null)await OpenVerifiedLocalImport(r,false);else await LoadProjects(r.Id);});}
  void ImportClick(object s,RoutedEventArgs e){if(editing||working)return;string? path;if(QaFile!=null)path=QaFile(false);else{var pick=new OpenFileDialog{Title=UiText.Get("PickFile"),Filter=UiText.Get("FileFilter"),Multiselect=false};path=pick.ShowDialog(this)==true?pick.FileName:null;}if(path==null)return;
- string? n=Prompt("NamePrompt",Path.GetFileNameWithoutExtension(path));if(string.IsNullOrWhiteSpace(n))return;DispatchMayWrite(async()=>{string text;try{text=await BomFileIntake.ReadAsync(new FileInfo(path));}catch(InvalidDataException ex)when(BomFileIntake.TryNotice(ex,out var key)){Msg(key);return;}catch(Exception ex)when(ex is IOException or FormatException or UnauthorizedAccessException){Msg("ImportFail");return;}var r=await api.Import(n.Trim(),text,(name,c)=>DeskDialogs.Collision(this,name,c));if(r.Id==null){Msg(r.Cancelled?"ImportCancelled":"ImportFail");return;}
+ string? n=Prompt("NamePrompt",Path.GetFileNameWithoutExtension(path));if(string.IsNullOrWhiteSpace(n))return;DispatchMayWrite(async()=>{string text;try{text=await BomFileIntake.ReadAsync(new FileInfo(path));}catch(InvalidDataException ex)when(BomFileIntake.TryNotice(ex,out var key)){Msg(key);return;}catch(Exception ex)when(ex is IOException or FormatException or UnauthorizedAccessException){Msg("ImportFail");return;}ImportOutcome r;try{r=await api.Import(n.Trim(),text,(name,c)=>DeskDialogs.Collision(this,name,c));}catch(CurrentProjectIdentityException)when(embedded!=null){Msg("ImportNotOpened");return;}if(r.Id==null){Msg(r.Cancelled?"ImportCancelled":"ImportFail");return;}
   if(r.Created){await BeginReceiptRead(new(r.Id,r.Id,1,company?.Account,company?.Scope,"NewCreated"));return;}
-  await OpenChosenImport(r.Id);});}
+  if(embedded!=null)await OpenVerifiedLocalImport(r,true);else await OpenChosenImport(r.Id);});}
  static bool MatchesRequestedSnapshot(DeskSnapshot? value,string id)=>value!=null&&value.Id==id&&value.Rows!=null&&value.History!=null&&
   !value.Rows.Any(r=>r==null)&&!value.History.Any(h=>h==null)&&value.History.Count(h=>h.Id==id)==1&&
   value.History.Any(h=>h.Id==id&&h.Revision==value.Revision);
  // A collision may refer to an older revision absent from the latest-only Projects list.
  async Task OpenChosenImport(string id){
   if(company!=null)await VerifyRemoteSessionOnly();
-  var snapshot=await api.Snapshot(id);
+  var snapshot=embedded==null?await api.Snapshot(id):await embedded.ExactNavigationSnapshotFor(id);
   if(!MatchesRequestedSnapshot(snapshot,id)){
    Msg("ImportNotOpened");return;
   }
   var visible=await api.Projects();
-  var familyIds=snapshot.History.Select(h=>h.Id).ToHashSet(StringComparer.Ordinal);
+  RequireLocalPublication(id,snapshot);var familyIds=VerifiedFamilyIds(snapshot);
   var familyHeads=visible.Where(p=>familyIds.Contains(p.Id)&&CanHighlightCurrent(p)).Take(2).ToArray();
   loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=familyHeads.Length==1?familyHeads[0]:null;Projects.SelectedItem=selected;}finally{loading=false;}
   ShowSnapshot(id,snapshot);Msg("ImportOpenedExisting");
@@ -275,7 +296,7 @@ public partial class BomDeskWindow:Window{
  void CompareClick(object s,RoutedEventArgs e){if(doc==null||working||editing||blocked||offline)return;var selectedDoc=doc;var before=PreviousRevision(selectedDoc);if(before==null){Msg("PickCompare");return;}Dispatch(async()=>{var old=await ReadComparisonBase(selectedDoc,before);if(old==null||doc?.Id!=selectedDoc.Id||blocked||offline||editing)return;var changes=DeskFiles.Compare(old,selectedDoc);comparedDocId=selectedDoc.Id;comparedChangeCount=changes.Count(v=>v.Kind!=Difference.Unchanged);comparedBeforeRevision=old.Revision;comparedAfterRevision=selectedDoc.Revision;UpdateMetrics();PublishComparisonCompletion(comparedChangeCount,(old.Revision,selectedDoc.Revision));DeskDialogs.Compare(this,changes,$"R{old.Revision} → R{selectedDoc.Revision}",old,selectedDoc);});}
  async Task<Row[]?> ReadLocalComparisonFile(string path){try{return await BomDifference.FromFile(path,default);}catch(InvalidDataException ex){Msg(BomFileIntake.ComparisonNotice(ex),Path.GetFileName(path));return null;}}
  void FileCompareClick(object s,RoutedEventArgs e){if(working)return;string? Select(string k){var p=new OpenFileDialog{Title=UiText.Get(k),Filter=UiText.Get("FileFilter")};return p.ShowDialog(this)==true?p.FileName:null;}var l=Select("Before");if(l==null)return;var r=Select("After");if(r==null)return;Dispatch(async()=>{var a=await ReadLocalComparisonFile(l);if(a==null)return;var b=await ReadLocalComparisonFile(r);if(b==null)return;var changes=BomDifference.Compare(a,b);PublishComparisonCompletion(changes.Count(v=>v.Kind!=Difference.Unchanged));DeskDialogs.Compare(this,changes,Path.GetFileName(l)+" → "+Path.GetFileName(r));});}
- void LinkedClick(object s,RoutedEventArgs e){if(company!=null||editing||working||doc==null||Sheet.SelectedItems.Count!=1||Sheet.SelectedItem is not DraftPart r||r.Id=="")return;if(embedded!=null){var current=doc;Dispatch(async()=>{if(await EmbeddedPanels.Notes(this,embedded,current,r.Id))await Open(current.Id);});return;}var w=new MainWindow{Owner=this};w.BomFocus(doc.Id,r.Id);w.Show();}
+ void LinkedClick(object s,RoutedEventArgs e){if(company!=null||editing||working||doc==null||Sheet.SelectedItems.Count!=1||Sheet.SelectedItem is not DraftPart r||r.Id=="")return;if(embedded!=null){var current=doc;Dispatch(async()=>{if(await EmbeddedPanels.Notes(this,embedded,current,r.Id)){var reloaded=await embedded.ReloadSnapshotFor(current);ShowSnapshot(current.Id,reloaded);}});return;}var w=new MainWindow{Owner=this};w.BomFocus(doc.Id,r.Id);w.Show();}
  void BackupClick(object s,RoutedEventArgs e){if(embedded!=null){if(!working)EmbeddedPanels.Backup(this,embedded.Database);return;}MessageBox.Show(this,UiText.Get("BackupText"),"BOMDesk",MessageBoxButton.OK,MessageBoxImage.Information);}
  void OpenCompanyMode(object s,RoutedEventArgs e){if(embedded==null||working||editing)return;var login=CompanyLogin.Open();if(login!=null)new BomDeskWindow(login.Value.Api,login.Value.Session).Show();}
  void OpenLocalMode(object s,RoutedEventArgs e){if(company==null||working||editing)return;if(MessageBox.Show(this,UiText.Get("ChooseLocalSeparate"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;Dispatch(async()=>{try{var db=await Task.Run(()=>new EmbeddedDatabase(EmbeddedPaths.Preferred()));new BomDeskWindow(db).Show();}catch(Exception ex)when(ex is IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentException){Msg("LocalStorageError");}});}

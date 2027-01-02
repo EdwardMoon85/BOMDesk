@@ -14,7 +14,7 @@ internal static class DeskDialogs{
   var footer=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};DockPanel.SetDock(footer,Dock.Bottom);p.Children.Add(footer);
   ImportDecision? decision=null;var open=Btn("Open");open.IsEnabled=!keepDraft&&list.SelectedItem is ExistingBom;
   list.SelectionChanged+=(_,_)=>open.IsEnabled=!keepDraft&&list.SelectedItem is ExistingBom;
-  open.Click+=(_,_)=>{if(!keepDraft&&list.SelectedItem is ExistingBom b){decision=new(b.Id,null);w.DialogResult=true;}};
+  open.Click+=(_,_)=>{if(!keepDraft&&list.SelectedItem is ExistingBom b){decision=GuardedBomImport.ExistingDecision(b);w.DialogResult=true;}};
   var other=Btn("NewName");other.Click+=(_,_)=>{string? n=Prompt(w,"NamePrompt",name);if(n!=null&&n!=name){decision=new(null,n);w.DialogResult=true;}};
   var close=Btn("Back");close.IsCancel=true;if(!keepDraft)footer.Children.Add(open);footer.Children.Add(other);footer.Children.Add(close);p.Children.Add(list);w.Content=p;w.ShowDialog();return decision;
  }
