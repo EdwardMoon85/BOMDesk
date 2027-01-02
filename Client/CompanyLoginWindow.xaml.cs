@@ -6,8 +6,10 @@ public partial class CompanyLoginWindow:Window{
  void Highlight(Button b,bool active){b.SetResourceReference(Control.BackgroundProperty,active?"tone.Accent":"tone.Header");b.SetResourceReference(Control.ForegroundProperty,active?"tone.AccentInk":"tone.Ink");b.SetResourceReference(Control.BorderBrushProperty,active?"tone.AccentBorder":"tone.Line");}
  void Refresh(){Highlight(KoreanBtn,UiText.Code=="ko");Highlight(EnglishBtn,UiText.Code=="en");Highlight(LightBtn,BomTheme.Current=="light");Highlight(DarkBtn,BomTheme.Current=="dark");CertValue.Text=certificatePath==null?UiText.Get("LoginSystemTrust"):Path.GetFileName(certificatePath);ClearBtn.IsEnabled=!busy&&certificatePath!=null;Notice.Text=UiText.Get(noticeKey);NoticePanel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,error?"tone.DangerBg":"tone.Status");Notice.SetResourceReference(TextBlock.ForegroundProperty,error?"tone.DangerInk":"tone.Muted");Title="BOMDesk · "+UiText.Get("CompanyConnect");}
  void SetNotice(string id,bool bad=false){noticeKey=id;error=bad;Refresh();}
- void LanguageClick(object s,RoutedEventArgs e){if(busy)return;if(!UiText.Apply((string)((Button)s).Tag,true))SetNotice("ErrLang",true);else Refresh();}
- void ThemeClick(object s,RoutedEventArgs e){if(busy)return;if(!BomTheme.Apply((string)((Button)s).Tag,true))SetNotice("ErrTheme",true);else Refresh();}
+ // A successful matching retry clears only this login window's corresponding preference failure.
+ void PreferenceSaveNotice(bool saved,string failedKey,string savedKey){if(!saved)SetNotice(failedKey,true);else if(noticeKey==failedKey)SetNotice(savedKey);else Refresh();}
+ void LanguageClick(object s,RoutedEventArgs e){if(busy)return;PreferenceSaveNotice(UiText.Apply((string)((Button)s).Tag,true),"ErrLang","LanguagePreferenceSaved");}
+ void ThemeClick(object s,RoutedEventArgs e){if(busy)return;PreferenceSaveNotice(BomTheme.Apply((string)((Button)s).Tag,true),"ErrTheme","ThemePreferenceSaved");}
  internal void SelectPublicCertificate(string? path){certificatePath=string.IsNullOrWhiteSpace(path)?null:Path.GetFullPath(path);SetNotice("LoginReady");}
  void ChooseCertificate(object s,RoutedEventArgs e){if(busy)return;var o=new OpenFileDialog{Title=UiText.Get("CompanyBrowse"),Filter="X.509 (*.cer;*.crt;*.pem)|*.cer;*.crt;*.pem",CheckFileExists=true,Multiselect=false};if(o.ShowDialog(this)==true)SelectPublicCertificate(o.FileName);}
  void ClearCertificate(object s,RoutedEventArgs e){if(!busy)SelectPublicCertificate(null);}
