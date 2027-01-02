@@ -10,7 +10,7 @@ Choose the published preview you want on the Releases page (if viewing a version
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
-New in v0.1.10: Saved local BOM exports and revision comparisons verify the saved rows and fields used in the result. Conflicting or invalid Excel row/cell addresses are rejected while valid sparse worksheets and repeated part numbers remain supported. Local Notes verify the existing values before saving an edit. If verification fails, the entered edits remain and the attempted save leaves the stored row unchanged. [Previous preview (v0.1.9)](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.9-preview) · [v0.1.8](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.8-preview).
+**[v0.1.15-preview release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.15-preview)** · [Verification](docs/VERIFICATION.md#v0115-preview--release-verification). This published preview improves BOM quantity and unit handling, including explicit notices for unknown quantities, and clarifies offline company-workspace notices so an unavailable BOM list is not treated as a confirmed empty workspace. The exact extracted Windows package passed **10,075/10,075 assertions across 117 suites**; the separate prepackage checks passed 852/852. See [earlier release notes](https://github.com/EdwardMoon85/BOMDesk/releases) for other versions.
 
 ## The workspace
 
