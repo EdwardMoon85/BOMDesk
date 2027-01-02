@@ -142,18 +142,24 @@ internal static class RevisionComparisonWindow
         }
     }
     // The comparison summary is immutable; export status belongs only to the latest attempted write.
-    private static void AddReportFooter(DockPanel root,Window pickerOwner,Change[] changes,Thickness margin,bool primary=false)
+    private static void AddReportFooter(DockPanel root,Window pickerOwner,Change[] changes,Thickness margin,bool primary=false)=>AddReportFooterWithState(root,pickerOwner,changes,margin,primary,null);
+    private static Func<string?> AddReportFooterWithState(DockPanel root,Window pickerOwner,Change[] changes,Thickness margin,bool primary,string? priorResult)
     {
         var footer=new DockPanel{Margin=margin};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var export=Button("ExportReport",primary);DockPanel.SetDock(export,Dock.Right);footer.Children.Add(export);
         var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center};footer.Children.Add(labels);
         var summary=Text(UiText.F("CompareSummary",new[]{Difference.Added,Difference.Removed,Difference.Changed,Difference.Ambiguous,Difference.Unchanged}.Select(k=>(object)changes.Count(x=>x.Kind==k)).ToArray()),"Muted",11);summary.Name="ComparisonReportSummary";labels.Children.Add(summary);
         var status=Text("","Muted",11);status.Name="ComparisonReportStatus";status.Margin=new Thickness(0,2,0,0);status.Visibility=Visibility.Collapsed;labels.Children.Add(status);
-        void Result(string key){status.Text=UiText.Get(key);status.Visibility=Visibility.Visible;}
+        string? actionKey=null;
+        void Result(string key){actionKey=key;status.Text=UiText.Get(key);status.Visibility=Visibility.Visible;}
+        if(priorResult is "ComparisonReportSaved" or "ExportFail")Result(priorResult);
         export.Click+=(_,_)=>{bool english=UiText.Code=="en";var f=new SaveFileDialog{Filter=UiText.Get("ExcelKind"),FileName="BOM-comparison.xlsx"};if(f.ShowDialog(pickerOwner)!=true)return;try{DiffResultFile.WriteLocalized(f.FileName,Path.GetExtension(f.FileName).Equals(".xlsx",StringComparison.OrdinalIgnoreCase),changes,english);Result("ComparisonReportSaved");}catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException){Result("ExportFail");}};
+        return ()=>actionKey;
     }
-    internal sealed record EmbeddedReview(FrameworkElement View,Action Focus);
-    internal static EmbeddedReview CreateEmbedded(Window owner,Change[] changes,DeskSnapshot before,DeskSnapshot after)
+    internal sealed record ReviewPresentation(Difference? Filter,string Search,Change? Selected,string? ReportResult);
+    internal sealed record EmbeddedReview(FrameworkElement View,Action Focus){internal Func<ReviewPresentation>? CaptureState{get;init;}}
+    internal static EmbeddedReview CreateEmbedded(Window owner,Change[] changes,DeskSnapshot before,DeskSnapshot after)=>CreateEmbeddedWithPresentation(owner,changes,before,after,null);
+    internal static EmbeddedReview CreateEmbeddedWithPresentation(Window owner,Change[] changes,DeskSnapshot before,DeskSnapshot after,ReviewPresentation? prior)
     {
         var root=new DockPanel{LastChildFill=true};
         var timeline=Box(new Thickness(0,0,0,7),new Thickness(12,8,12,8),new Thickness(1));
@@ -166,7 +172,7 @@ internal static class RevisionComparisonWindow
         var count=Text("","Muted",11);count.Name="InlineReviewCount";count.VerticalAlignment=VerticalAlignment.Center;count.Margin=new Thickness(10,0,0,0);DockPanel.SetDock(count,Dock.Right);searchBar.Children.Add(count);
         var searchLabel=Text(UiText.Get("InlineFind"),"Muted",11,true);searchLabel.VerticalAlignment=VerticalAlignment.Center;searchLabel.Margin=new Thickness(0,0,8,0);DockPanel.SetDock(searchLabel,Dock.Left);searchBar.Children.Add(searchLabel);
         var search=new TextBox{Name="InlineReviewSearch",MinHeight=28,ToolTip=UiText.Get("InlineFind")};searchBar.Children.Add(search);
-        AddReportFooter(root,owner,changes,new Thickness(0,4,0,0));
+        var reportState=AddReportFooterWithState(root,owner,changes,new Thickness(0,4,0,0),false,prior?.ReportResult);
         var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition());body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(265)});root.Children.Add(body);
         var grid=new DataGrid{Name="InlineReviewGrid",IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,AutoGenerateColumns=false,HeadersVisibility=DataGridHeadersVisibility.Column,EnableRowVirtualization=true,EnableColumnVirtualization=true,SelectionMode=DataGridSelectionMode.Single,SelectionUnit=DataGridSelectionUnit.FullRow,RowHeight=32,RowHeaderWidth=0,GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,BorderThickness=new Thickness(0)};
         grid.SetResourceReference(Control.BackgroundProperty,"tone.Surface");grid.SetResourceReference(Control.ForegroundProperty,"tone.Ink");grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty,"tone.GridLine");grid.SetResourceReference(DataGrid.RowBackgroundProperty,"tone.Surface");grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty,"tone.Alt");
@@ -178,7 +184,7 @@ internal static class RevisionComparisonWindow
         var detailDock=new DockPanel();var head=new StackPanel{Margin=new Thickness(0,0,0,10)};head.Children.Add(Text(UiText.Get("CompareDetailTitle"),"Muted",11,true));
         var heading=Text(UiText.Get("CompareNoSelection"),"Ink",17,true);heading.Margin=new Thickness(0,4,0,0);head.Children.Add(heading);DockPanel.SetDock(head,Dock.Top);detailDock.Children.Add(head);
         var fields=new StackPanel{Name="InlineReviewDetailFields"};var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Content=fields};detailDock.Children.Add(scroll);detail.Child=detailDock;
-        Difference? filter=null;var filterButtons=new List<(Button Button,Difference? Kind)>();
+        Difference? filter=prior?.Filter;var filterButtons=new List<(Button Button,Difference? Kind)>();
         bool Contains(DisplayRow r,string term)=>string.IsNullOrEmpty(term)||new[]{r.Number,r.Reason,r.Old,r.New}.Concat(r.Data.Left.Concat(r.Data.Right).SelectMany(x=>x.Fields)).Any(v=>v!=null&&v.Contains(term,StringComparison.OrdinalIgnoreCase));
         void Refresh(){
             var chosen=grid.SelectedItem as DisplayRow;var term=search.Text.Trim();var shown=data.Where(x=>(filter.HasValue?x.Kind==filter.Value:x.IsDiff)&&Contains(x,term)).ToArray();
@@ -192,8 +198,11 @@ internal static class RevisionComparisonWindow
         }
         AddFilter("InlineFilterAll",null,UiText.Get("InlineAllChanges"),data.Count(x=>x.IsDiff));
         foreach(var k in new[]{Difference.Added,Difference.Changed,Difference.Removed,Difference.Ambiguous,Difference.Unchanged})AddFilter("InlineFilter"+k,k,KindLabel(k),data.Count(x=>x.Kind==k));
+        if(prior!=null)search.Text=prior.Search;
         grid.SelectionChanged+=(_,_)=>Detail(fields,heading,grid.SelectedItem as DisplayRow);search.TextChanged+=(_,_)=>Refresh();Refresh();
-        return new EmbeddedReview(root,()=>{search.Focus();search.SelectAll();});
+        // New translations can change reason-text matching. Never force a different row when the prior selection no longer matches.
+        if(prior!=null)grid.SelectedItem=grid.Items.OfType<DisplayRow>().FirstOrDefault(x=>ReferenceEquals(x.Data,prior.Selected));
+        return new EmbeddedReview(root,()=>{search.Focus();search.SelectAll();}){CaptureState=()=>new ReviewPresentation(filter,search.Text,(grid.SelectedItem as DisplayRow)?.Data,reportState())};
     }
 
     internal static void Show(Window owner,Change[] changes,string pair,DeskSnapshot? before=null,DeskSnapshot? after=null)
