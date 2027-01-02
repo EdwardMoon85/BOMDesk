@@ -218,6 +218,7 @@ class Program
         ManualDraftUnitQa.Run(args[0],Check);
         SavedQuantityIssueQa.Run(args[0],Check);
         OfflineRowNoticeQa.Run(args[0],Check);
+        CompanyWelcomeQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
