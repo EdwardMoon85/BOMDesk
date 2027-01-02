@@ -208,6 +208,8 @@ class Program
         CentralTitleProjectionQa.Run(args[0],Check);
         OrdinaryNavigationIdentityQa.Run(args[0],Check);
         OrdinaryNavigationUiQa.Run(args[0],Check);
+        LocalSelectedOriginQa.Run(args[0],Check);
+        SelectedOriginHistoryUiQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
