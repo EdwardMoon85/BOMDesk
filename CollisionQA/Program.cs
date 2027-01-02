@@ -213,6 +213,7 @@ class Program
         SessionPreferenceInitializationQa.Run(args[0],Check);
         SessionPreferenceInitializationQa.RunNoticeRecovery(args[0],Check);
         SessionPreferenceInitializationQa.RunCompanyLoginNoticeRecovery(args[0],Check);
+        LocalTitleInputQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
