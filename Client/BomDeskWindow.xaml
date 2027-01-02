@@ -73,6 +73,24 @@
         <Button x:Name="BackupBtn" Style="{StaticResource NavUtilityButton}" Tag="&#xE74E;" Content="{DynamicResource ui.Backup}" Click="BackupClick"/>
       </StackPanel>
       <ListBox x:Name="Projects" BorderThickness="0" Background="Transparent" SelectionChanged="ProjectChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.Template>
+          <ControlTemplate TargetType="{x:Type ListBox}">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="1" SnapsToDevicePixels="True">
+              <ScrollViewer Padding="{TemplateBinding Padding}" Focusable="False">
+                <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+              </ScrollViewer>
+            </Border>
+            <ControlTemplate.Triggers>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsGrouping" Value="True"/>
+                  <Condition Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter Property="ScrollViewer.CanContentScroll" Value="False"/>
+              </MultiTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </ListBox.Template>
         <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
           <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="7,4"/><Setter Property="Margin" Value="0,1"/><Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding Converter="{StaticResource ProjectIdentity}" ConverterParameter="Automation"><Binding/><Binding Path="Tag" RelativeSource="{RelativeSource AncestorType={x:Type ListBox}}"/></MultiBinding></Setter.Value></Setter>
           <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
