@@ -4,19 +4,20 @@ public partial class BomDeskWindow:Window{
  // A successful write can precede list visibility. Retries are reads against this identity only.
  sealed record SavedReceipt(string Id,string Family,int Revision,string? Account,string? Scope,string Notice="SavedRev");
  SavedReceipt? savedReceipt,displayedReceipt;bool confirmedNoProjects;
- readonly IDeskRepository api;EmbeddedDeskRepository? embedded=>api as EmbeddedDeskRepository;DeskSession? company;bool blocked,offline;readonly System.Windows.Threading.DispatcherTimer? monitor;readonly DraftRows rows=[];DeskProject[] list=[];DeskProject? selected;DeskSnapshot? doc;bool loading=true,editing,changed,working,isNew,mayWriteInFlight;string newName="",notice="Ready";object[] args=[];ICollectionView? view;DataGridTemplateColumn? kindCol;
+ readonly IDeskRepository api;EmbeddedDeskRepository? embedded=>api as EmbeddedDeskRepository;DeskSession? company;bool blocked,offline;readonly System.Windows.Threading.DispatcherTimer? monitor;readonly DraftRows rows=[];DeskProject[] list=[];DeskProject? selected;DeskSnapshot? doc;bool loading=true,editing,changed,working,isNew,mayWriteInFlight;string newName="",notice="Ready";object[] args=[];ICollectionView? view;DataGridTemplateColumn? kindCol;bool preferencesReady,syncingPreferences;string presentedLanguage="",presentedTheme="";
  internal Task Last{get;private set;}=Task.CompletedTask;internal bool HasChanges=>changed;internal DeskSnapshot? CurrentDoc=>doc;
  internal Func<string,string,string?>? QaPrompt {get;set;} internal Func<bool,string?>? QaFile {get;set;}
  public BomDeskWindow():this(new EmbeddedDatabase(EmbeddedPaths.Preferred())){}
  internal BomDeskWindow(EmbeddedDatabase database):this(new EmbeddedDeskRepository(database),null){}
  internal BomDeskWindow(HttpClient client):this(new DeskApi(client),null){}
  internal BomDeskWindow(HttpClient client,DeskSession? session):this(new DeskApi(client),session){}
- internal BomDeskWindow(IDeskRepository repository,DeskSession? session){company=session;UiText.Init();BomTheme.Init();api=repository;InitializeComponent();DefineColumns();Lang.SelectedIndex=UiText.Code=="en"?1:0;ThemePick.SelectedIndex=BomTheme.Current=="dark"?1:0;KindFilter.SelectedIndex=0;Sheet.ItemsSource=rows;view=CollectionViewSource.GetDefaultView(rows);view.Filter=Match;loading=false;Update();Loaded+=(_,_)=>Last=Gate(()=>LoadProjects());PreviewKeyDown+=(_,e)=>{if(System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.Control)return;if(e.Key==System.Windows.Input.Key.F){if(review!=null)review.Focus();else{Find.Focus();Find.SelectAll();}e.Handled=true;}else if(e.Key==System.Windows.Input.Key.S&&editing){SaveClick(this,new RoutedEventArgs());e.Handled=true;}};Closed+=(_,_)=>{monitor?.Stop();api.Dispose();};Closing+=(_,e)=>{if(mayWriteInFlight){e.Cancel=true;if(savedReceipt==null&&!blocked&&!offline)Notice.Text=UiText.Get("OperationCloseWait");return;}if(working&&editing){e.Cancel=true;return;}if(editing&&changed&&MessageBox.Show(this,UiText.Get("Leave"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)e.Cancel=true;};if(embedded!=null){CompanyModeBtn.Visibility=Visibility.Visible;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}if(company!=null){LocalModeBtn.Visibility=Visibility.Visible;SampleBtn.Visibility=BackupBtn.Visibility=LinkedBtn.Visibility=LinkedHint.Visibility=Visibility.Collapsed;monitor=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};monitor.Tick+=(_,_)=>{if(!working&&!blocked&&!offline)Dispatch(async()=>await VerifyRemote());};monitor.Start();}}
+ internal BomDeskWindow(IDeskRepository repository,DeskSession? session){company=session;UiText.Init();BomTheme.Init();api=repository;InitializeComponent();DefineColumns();Lang.SelectedIndex=UiText.Code=="en"?1:0;ThemePick.SelectedIndex=BomTheme.Current=="dark"?1:0;KindFilter.SelectedIndex=0;Sheet.ItemsSource=rows;view=CollectionViewSource.GetDefaultView(rows);view.Filter=Match;loading=false;presentedTheme=BomTheme.Current;preferencesReady=true;Update();Loaded+=(_,_)=>Last=Gate(()=>LoadProjects());PreviewKeyDown+=(_,e)=>{if(System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.Control)return;if(e.Key==System.Windows.Input.Key.F){if(review!=null)review.Focus();else{Find.Focus();Find.SelectAll();}e.Handled=true;}else if(e.Key==System.Windows.Input.Key.S&&editing){SaveClick(this,new RoutedEventArgs());e.Handled=true;}};Closed+=(_,_)=>{preferencesReady=false;monitor?.Stop();api.Dispose();};Closing+=(_,e)=>{if(mayWriteInFlight){e.Cancel=true;if(savedReceipt==null&&!blocked&&!offline)Notice.Text=UiText.Get("OperationCloseWait");return;}if(working&&editing){e.Cancel=true;return;}if(editing&&changed&&MessageBox.Show(this,UiText.Get("Leave"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)e.Cancel=true;};if(embedded!=null){CompanyModeBtn.Visibility=Visibility.Visible;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}if(company!=null){LocalModeBtn.Visibility=Visibility.Visible;SampleBtn.Visibility=BackupBtn.Visibility=LinkedBtn.Visibility=LinkedHint.Visibility=Visibility.Collapsed;monitor=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};monitor.Tick+=(_,_)=>{if(!working&&!blocked&&!offline)Dispatch(async()=>await VerifyRemote());};monitor.Start();}}
   string? comparedDocId;int comparedChangeCount;int comparedBeforeRevision,comparedAfterRevision;
  sealed record ReviewState(DeskSnapshot Before,DeskSnapshot After,Change[] Changes);
  ReviewState? reviewState; RevisionComparisonWindow.EmbeddedReview? review;
  void CloseReview(){reviewState=null;review=null;if(RevisionReviewHost!=null){RevisionReviewHost.Content=null;RevisionReviewHost.Visibility=Visibility.Collapsed;}if(BomFilterBar!=null)BomFilterBar.Visibility=Visibility.Visible;if(BomSheetSurface!=null)BomSheetSurface.Visibility=Visibility.Visible;if(BackToBomBtn!=null)BackToBomBtn.Visibility=Visibility.Collapsed;}
- void RenderReview(){if(reviewState==null)return;review=RevisionComparisonWindow.CreateEmbedded(this,reviewState.Changes,reviewState.Before,reviewState.After);RevisionReviewHost.Content=review.View;RevisionReviewHost.Visibility=Visibility.Visible;BomFilterBar.Visibility=BomSheetSurface.Visibility=Visibility.Collapsed;BackToBomBtn.Visibility=Visibility.Visible;UpdateSide();}
+ void RenderReview()=>RenderReviewWithPresentation(null);
+ void RenderReviewWithPresentation(RevisionComparisonWindow.ReviewPresentation? presentation){if(reviewState==null)return;review=RevisionComparisonWindow.CreateEmbeddedWithPresentation(this,reviewState.Changes,reviewState.Before,reviewState.After,presentation);RevisionReviewHost.Content=review.View;RevisionReviewHost.Visibility=Visibility.Visible;BomFilterBar.Visibility=BomSheetSurface.Visibility=Visibility.Collapsed;BackToBomBtn.Visibility=Visibility.Visible;UpdateSide();}
  void BackToBomClick(object s,RoutedEventArgs e){CloseReview();Update();}
  // Both comparison actions use the stored immediate parent, never a guessed lower revision.
  static DeskHistory? PreviousRevision(DeskSnapshot? current){
@@ -76,7 +77,24 @@ public partial class BomDeskWindow:Window{
    ChangeMetricContext.Text=compared?UiText.F("MetricPair",comparedBeforeRevision,comparedAfterRevision):UiText.Get("MetricComparePending");
  }
  public sealed record Option(string Value,string Label);
- sealed class KindLabel:IValueConverter{public object Convert(object v,Type t,object param,System.Globalization.CultureInfo culture)=>v?.ToString() switch{"구매품"=>UiText.Get("Bought"),"제작품"=>UiText.Get("Made"),_=>v?.ToString()??""};public object ConvertBack(object v,Type t,object param,System.Globalization.CultureInfo culture)=>Binding.DoNothing;}
+ sealed class KindLanguageToken:INotifyPropertyChanged{
+  public string Code{get;private set;}="";
+  internal void Apply(string code){if(Code==code)return;Code=code;PropertyChanged?.Invoke(this,new(nameof(Code)));}
+  public event PropertyChangedEventHandler? PropertyChanged;
+ }
+ sealed class KindOption(string value,string key):INotifyPropertyChanged{
+  public string Value{get;}=value;
+  public string Label{get;private set;}="";
+  internal void Relocalize(){var next=UiText.Get(key);if(Label==next)return;Label=next;PropertyChanged?.Invoke(this,new(nameof(Label)));}
+  public event PropertyChangedEventHandler? PropertyChanged;
+ }
+ readonly KindLanguageToken kindLanguage=new();
+ readonly KindOption[] kindOptions=[new("\uAD6C\uB9E4\uD488","Bought"),new("\uC81C\uC791\uD488","Made")];
+ sealed class KindLabel:IMultiValueConverter{
+  public object Convert(object[] v,Type t,object param,System.Globalization.CultureInfo culture)=>v.Length==0||v[0]==DependencyProperty.UnsetValue?"":v[0]?.ToString() switch{"\uAD6C\uB9E4\uD488"=>UiText.Get("Bought"),"\uC81C\uC791\uD488"=>UiText.Get("Made"),_=>v[0]?.ToString()??""};
+  public object[] ConvertBack(object v,Type[] t,object param,System.Globalization.CultureInfo culture)=>throw new NotSupportedException();
+ }
+ MultiBinding KindBinding(){var b=new MultiBinding{Converter=new KindLabel(),Mode=BindingMode.OneWay};b.Bindings.Add(new Binding("Kind"));b.Bindings.Add(new Binding(nameof(KindLanguageToken.Code)){Source=kindLanguage});return b;}
  // Retain live source updates, but let WPF own the exact cell undo token and its lifetime.
  sealed record DraftCellToken(DraftPart Row,string Property,string Previous,object? FrameworkValue);
  static object RememberCell(FrameworkElement editor,string property,Func<object> prepare){var row=editor.DataContext as DraftPart;var previous=row?.CaptureCell(property);var original=prepare();return row==null?original:new DraftCellToken(row,property,previous!,original);}
@@ -91,11 +109,14 @@ public partial class BomDeskWindow:Window{
  }
  static readonly (string Key,string Prop,double Size)[] cols=[("RowNo","Number",112),("Name","Name",196),("Qty","Quantity",68),("Unit","Unit",54),("Maker","Vendor",160),("Model","Model",125),("Kind","Kind",108),("Rev","Revision",76),("Drawing","Drawing",135)];
  void DefineColumns(){foreach(var (key,prop,size) in cols){var bind=new Binding(prop){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged};DataGridColumn col;if(prop=="Kind"){kindCol=new DraftKindColumn{SortMemberPath="Kind"};col=kindCol;}else col=new DraftTextColumn(prop){Binding=bind,ElementStyle=DeskStyles.CellText(prop)};col.Header=UiText.Get(key);col.Width=new DataGridLength(size);col.MinWidth=50;Sheet.Columns.Add(col);}LocalizeColumns();}
- void LocalizeColumns(){for(int i=0;i<Sheet.Columns.Count;i++)Sheet.Columns[i].Header=UiText.Get(cols[i].Key);if(kindCol!=null){
- var options=new[]{new Option("구매품",UiText.Get("Bought")),new Option("제작품",UiText.Get("Made"))};
- var label=new FrameworkElementFactory(typeof(TextBlock));label.SetValue(FrameworkElement.MarginProperty,new Thickness(8,0,8,0));label.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);label.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Kind"){Converter=new KindLabel()});label.SetBinding(TextBlock.TextProperty,new Binding("Kind"){Converter=new KindLabel()});kindCol.CellTemplate=new DataTemplate{VisualTree=label};
- var edit=new FrameworkElementFactory(typeof(ComboBox));edit.SetValue(ItemsControl.ItemsSourceProperty,options);edit.SetValue(ItemsControl.DisplayMemberPathProperty,"Label");edit.SetValue(System.Windows.Controls.Primitives.Selector.SelectedValuePathProperty,"Value");edit.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty,new Binding("Kind"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});kindCol.CellEditingTemplate=new DataTemplate{VisualTree=edit};
- }}
+ void LocalizeColumns(){
+  for(int i=0;i<Sheet.Columns.Count;i++)Sheet.Columns[i].Header=UiText.Get(cols[i].Key);
+  foreach(var option in kindOptions)option.Relocalize();kindLanguage.Apply(UiText.Code);presentedLanguage=UiText.Code;
+  // Keep the editing template and its canonical option instances stable across passive relocalization.
+  if(kindCol==null||kindCol.CellTemplate!=null)return;
+  var label=new FrameworkElementFactory(typeof(TextBlock));label.SetValue(FrameworkElement.MarginProperty,new Thickness(8,0,8,0));label.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);label.SetBinding(FrameworkElement.ToolTipProperty,KindBinding());label.SetBinding(TextBlock.TextProperty,KindBinding());kindCol.CellTemplate=new DataTemplate{VisualTree=label};
+  var edit=new FrameworkElementFactory(typeof(ComboBox));edit.SetValue(ItemsControl.ItemsSourceProperty,kindOptions);edit.SetValue(ItemsControl.DisplayMemberPathProperty,"Label");edit.SetValue(System.Windows.Controls.Primitives.Selector.SelectedValuePathProperty,"Value");edit.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedValueProperty,new Binding("Kind"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});kindCol.CellEditingTemplate=new DataTemplate{VisualTree=edit};
+ }
  void Msg(string key,params object[] a){if(savedReceipt!=null&&!blocked&&key is not ("ImportCancelled" or "ImportFail" or "ImportNotOpened" or "ImportUtf8Required" or "ImportFormulaHeader" or "ImportWorksheetCoordinates")){key=offline?"SavedWaitingOffline":"SavedWaiting";a=[];}notice=key;args=a;Notice.Text=UiText.F(key,a);}
  async Task Gate(Func<Task> action){if(working)return;working=true;Update();try{await action();}catch(DeskAccessException){LockRemote();}catch(HttpRequestException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(TaskCanceledException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(UnauthorizedAccessException){Msg("Allowed");}catch(InvalidDataException){Msg("Invalid");}catch(CurrentProjectIdentityException){Msg("ProjectIdentityInvalid");}catch(SourceIntegrityException){Msg("RawSourceIntegrityInvalid");}catch(IOException e){Msg(e.Message=="CONFLICT"?"Conflict":e.Message=="INVALID"?"InvalidSave":"Unknown");}catch(InvalidOperationException){Msg("Unknown");}finally{working=false;Update();}}
  void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;UpdateTitlePresentation();CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;Projects.Tag=null;projectIdentity=ProjectIdentityHints.Empty;ProjectSearch.Text="";History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
@@ -232,8 +253,29 @@ public partial class BomDeskWindow:Window{
  }
  void RowsSelected(object sender,SelectionChangedEventArgs e){drawingSelectionEpoch++;if(!loading)UpdateSide();}
  void FilterChanged(object sender,RoutedEventArgs e){if(loading||view==null)return;EndCell();view.Refresh();Update();if(Find.Text.Length>0||KindFilter.SelectedIndex>0)Msg("Filtered");else if(editing)Msg("EditHint");else Msg("Ready");}
- void ThemeChanged(object sender,SelectionChangedEventArgs e){if(loading||ThemePick.SelectedItem is not ComboBoxItem i||i.Tag is not string v)return;EndCell();if(!BomTheme.Apply(v,true))Msg("ErrTheme");Update();}
- void LangChanged(object sender,SelectionChangedEventArgs e){if(loading||Lang.SelectedItem is not ComboBoxItem item||item.Tag is not string code)return;EndCell();bool saved=UiText.Apply(code,true);LocalizeColumns();if(doc!=null){loading=true;History.Items.Refresh();loading=false;}if(!saved)Msg("ErrLang");if(reviewState!=null)RenderReview();Update();}
+ // A shared preference has one persisted value and application-wide resources. Refresh each
+ // live, initialized window's presentation without treating its programmatic picker as user input.
+ internal static void NotifyPreferenceWindows(bool language,string priorWait){
+  var app=Application.Current;if(app==null||!app.Dispatcher.CheckAccess())return;
+  foreach(var window in app.Windows.OfType<BomDeskWindow>().ToArray())window.SynchronizePreferences(language,priorWait);
+ }
+ void SynchronizePreferences(bool language,string priorWait){
+  if(!preferencesReady||syncingPreferences)return;
+  int languageIndex=UiText.Code=="en"?1:0,themeIndex=BomTheme.Current=="dark"?1:0;
+  if(language?(presentedLanguage==UiText.Code&&Lang.SelectedIndex==languageIndex):(presentedTheme==BomTheme.Current&&ThemePick.SelectedIndex==themeIndex))return;
+  bool retainWait=mayWriteInFlight&&savedReceipt==null&&!blocked&&!offline&&Notice.Text==priorWait;
+  syncingPreferences=true;try{
+   if(language){
+    Lang.SelectedIndex=languageIndex;LocalizeColumns();
+    if(doc!=null){bool wasLoading=loading;loading=true;try{History.Items.Refresh();}finally{loading=wasLoading;}}
+    if(reviewState!=null)RenderReviewWithPresentation(review?.CaptureState?.Invoke());
+   }else{ThemePick.SelectedIndex=themeIndex;presentedTheme=BomTheme.Current;}
+   Update();
+   if(retainWait&&mayWriteInFlight&&savedReceipt==null&&!blocked&&!offline)Notice.Text=UiText.Get("OperationCloseWait");
+  }finally{syncingPreferences=false;}
+ }
+ void ThemeChanged(object sender,SelectionChangedEventArgs e){if(loading||syncingPreferences||ThemePick.SelectedItem is not ComboBoxItem i||i.Tag is not string v)return;EndCell();string wait=UiText.Get("OperationCloseWait");bool saved=BomTheme.Apply(v,true);SynchronizePreferences(false,wait);if(!saved){Msg("ErrTheme");Update();}}
+ void LangChanged(object sender,SelectionChangedEventArgs e){if(loading||syncingPreferences||Lang.SelectedItem is not ComboBoxItem item||item.Tag is not string code)return;EndCell();string wait=UiText.Get("OperationCloseWait");bool saved=UiText.Apply(code,true);SynchronizePreferences(true,wait);if(!saved){Msg("ErrLang");Update();}}
  string? Prompt(string label,string hint)=>QaPrompt==null?DeskDialogs.Prompt(this,label,hint):QaPrompt(label,hint);
  void NewClick(object s,RoutedEventArgs e){if(editing||working)return;var n=Prompt("NamePrompt","");if(string.IsNullOrWhiteSpace(n))return;BeginNew(n.Trim());}
  internal void BeginNew(string n){if(editing||n.Length is <1 or >120)return;savedReceipt=displayedReceipt=null;doc=null;isNew=true;newName=n;selected=null;loading=true;try{Projects.SelectedItem=null;History.ItemsSource=null;Find.Clear();KindFilter.SelectedIndex=0;ReplaceRows([]);}finally{loading=false;}ToggleDraft(true);AddPart(DraftPart.Blank());changed=true;Msg("EditHint");Update();}
