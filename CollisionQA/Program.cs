@@ -215,6 +215,7 @@ class Program
         SessionPreferenceInitializationQa.RunCompanyLoginNoticeRecovery(args[0],Check);
         LocalTitleInputQa.Run(args[0],Check);
         OfflineSidebarTemplateQa.Run(args[0],Check);
+        ManualDraftUnitQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
