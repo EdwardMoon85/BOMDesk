@@ -11,7 +11,7 @@ public partial class BomDeskWindow:Window{
  internal BomDeskWindow(EmbeddedDatabase database):this(new EmbeddedDeskRepository(database),null){}
  internal BomDeskWindow(HttpClient client):this(new DeskApi(client),null){}
  internal BomDeskWindow(HttpClient client,DeskSession? session):this(new DeskApi(client),session){}
- internal BomDeskWindow(IDeskRepository repository,DeskSession? session){company=session;UiText.EnsureInitializedForSession();BomTheme.EnsureInitializedForSession();api=repository;InitializeComponent();DefineColumns();Lang.SelectedIndex=UiText.Code=="en"?1:0;ThemePick.SelectedIndex=BomTheme.Current=="dark"?1:0;KindFilter.SelectedIndex=0;Sheet.ItemsSource=rows;view=CollectionViewSource.GetDefaultView(rows);view.Filter=Match;loading=false;presentedTheme=BomTheme.Current;preferencesReady=true;Update();Loaded+=(_,_)=>Last=Gate(()=>LoadProjects());PreviewKeyDown+=(_,e)=>{if(System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.Control)return;if(e.Key==System.Windows.Input.Key.F){if(review!=null)review.Focus();else{Find.Focus();Find.SelectAll();}e.Handled=true;}else if(e.Key==System.Windows.Input.Key.S&&editing){SaveClick(this,new RoutedEventArgs());e.Handled=true;}};Closed+=(_,_)=>{preferencesReady=false;monitor?.Stop();api.Dispose();};Closing+=(_,e)=>{if(mayWriteInFlight){e.Cancel=true;if(savedReceipt==null&&!blocked&&!offline)Notice.Text=UiText.Get("OperationCloseWait");return;}if(working&&editing){e.Cancel=true;return;}if(editing&&changed&&MessageBox.Show(this,UiText.Get("Leave"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)e.Cancel=true;};if(embedded!=null){CompanyModeBtn.Visibility=Visibility.Visible;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}if(company!=null){LocalModeBtn.Visibility=Visibility.Visible;SampleBtn.Visibility=BackupBtn.Visibility=LinkedBtn.Visibility=LinkedHint.Visibility=Visibility.Collapsed;monitor=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};monitor.Tick+=(_,_)=>{if(!working&&!blocked&&!offline)Dispatch(async()=>await VerifyRemote());};monitor.Start();}}
+ internal BomDeskWindow(IDeskRepository repository,DeskSession? session){company=session;UiText.EnsureInitializedForSession();BomTheme.EnsureInitializedForSession();api=repository;InitializeComponent();DefineColumns();Lang.SelectedIndex=UiText.Code=="en"?1:0;ThemePick.SelectedIndex=BomTheme.Current=="dark"?1:0;KindFilter.SelectedIndex=0;Sheet.ItemsSource=rows;view=CollectionViewSource.GetDefaultView(rows);view.Filter=Match;loading=false;presentedTheme=BomTheme.Current;preferencesReady=true;Update();Loaded+=(_,_)=>Last=Gate(()=>LoadProjects());PreviewKeyDown+=(_,e)=>{if(System.Windows.Input.Keyboard.Modifiers!=System.Windows.Input.ModifierKeys.Control)return;if(e.Key==System.Windows.Input.Key.F){if(review!=null)review.Focus();else{Find.Focus();Find.SelectAll();}e.Handled=true;}else if(e.Key==System.Windows.Input.Key.S&&editing){SaveClick(this,new RoutedEventArgs());e.Handled=true;}};Closed+=(_,_)=>{CloseProjectTitleSurfaces();preferencesReady=false;monitor?.Stop();api.Dispose();};Closing+=(_,e)=>{if(mayWriteInFlight){e.Cancel=true;if(savedReceipt==null&&!blocked&&!offline)Notice.Text=UiText.Get("OperationCloseWait");return;}if(working&&editing){e.Cancel=true;return;}if(editing&&changed&&MessageBox.Show(this,UiText.Get("Leave"),"BOMDesk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)e.Cancel=true;};if(embedded!=null){CompanyModeBtn.Visibility=Visibility.Visible;LinkedBtn.Content=UiText.Get("LocalNotes");LinkedHint.Text=UiText.Get("LocalNotesNoAuthority");}if(company!=null){LocalModeBtn.Visibility=Visibility.Visible;SampleBtn.Visibility=BackupBtn.Visibility=LinkedBtn.Visibility=LinkedHint.Visibility=Visibility.Collapsed;monitor=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};monitor.Tick+=(_,_)=>{if(!working&&!blocked&&!offline)Dispatch(async()=>await VerifyRemote());};monitor.Start();}}
   string? comparedDocId;int comparedChangeCount;int comparedBeforeRevision,comparedAfterRevision;
  sealed record ReviewState(DeskSnapshot Before,DeskSnapshot After,Change[] Changes);
  ReviewState? reviewState; RevisionComparisonWindow.EmbeddedReview? review;
@@ -119,7 +119,7 @@ public partial class BomDeskWindow:Window{
  }
  void Msg(string key,params object[] a){if(savedReceipt!=null&&!blocked&&key is not ("ImportCancelled" or "ImportFail" or "ImportNotOpened" or "ImportUtf8Required" or "ImportFormulaHeader" or "ImportWorksheetCoordinates")){key=offline?"SavedWaitingOffline":"SavedWaiting";a=[];}notice=key;args=a;Notice.Text=UiText.F(key,a);}
  async Task Gate(Func<Task> action){if(working)return;working=true;Update();try{await action();}catch(DeskAccessException){LockRemote();}catch(HttpRequestException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(TaskCanceledException){if(company!=null)offline=true;Msg(company!=null?"CompanyOffline":"ServerFail");}catch(UnauthorizedAccessException){Msg("Allowed");}catch(InvalidDataException){Msg("Invalid");}catch(CurrentProjectIdentityException){Msg("ProjectIdentityInvalid");}catch(SourceIntegrityException){Msg("RawSourceIntegrityInvalid");}catch(IOException e){Msg(e.Message=="CONFLICT"?"Conflict":e.Message=="INVALID"?"InvalidSave":"Unknown");}catch(InvalidOperationException){Msg("Unknown");}finally{working=false;Update();}}
- void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;UpdateTitlePresentation();CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;Projects.Tag=null;projectIdentity=ProjectIdentityHints.Empty;ProjectSearch.Text="";History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
+ void LockRemote(){if(company==null){Msg("Allowed");return;}blocked=true;offline=false;CloseProjectTitleSurfaces();UpdateTitlePresentation();CloseReview();loading=true;try{Sheet.ItemsSource=null;Projects.ItemsSource=null;Projects.Tag=null;projectIdentity=ProjectIdentityHints.Empty;ProjectSearch.Text="";History.ItemsSource=null;Side.Visibility=Visibility.Collapsed;}finally{loading=false;}Msg("CompanyRevoked");}
  async Task VerifyRemote(){if(company==null)return;var s=await api.Session();if(!String.Equals(s.Account,company.Account,StringComparison.Ordinal))throw new DeskAccessException(401);company=s;
    if(doc!=null){var right=await api.Access(doc.Id);doc=doc with{CanEdit=right.CanEdit,Archived=right.Archived};if(editing&&!right.CanEdit){Msg("CompanyReadOnly");}else if(editing&&right.Archived)Msg("Conflict");}
    offline=false;
@@ -163,8 +163,36 @@ public partial class BomDeskWindow:Window{
   if(!MatchesRequestedSnapshot(snapshot,id)){if(embedded!=null)throw new CurrentProjectIdentityException();throw new InvalidDataException("BOM snapshot identity does not match the selected revision.");}
   return snapshot;
  }
+ // View-only sidebar title surfaces must never outlive the actual visible row or blocked list.
+ readonly HashSet<ToolTip> projectTitleTips=new();
+ Window? projectTitleDetails;FrameworkElement? projectTitleDetailsAnchor;
+ bool CurrentProjectTitleAnchor(FrameworkElement anchor)=>!blocked&&!loading&&anchor.IsLoaded&&anchor.IsVisible&&anchor.DataContext is DeskProject p&&p.Name!=null&&Projects.Items.Cast<object>().Any(x=>ReferenceEquals(x,p));
+ void DetachProjectTitleTip(ToolTip tip){projectTitleTips.Remove(tip);if(tip.IsOpen)tip.IsOpen=false;tip.PlacementTarget=null;}
+ void ProjectTitleTipOpened(object sender,RoutedEventArgs e){if(sender is ToolTip tip){if(tip.PlacementTarget is FrameworkElement anchor&&CurrentProjectTitleAnchor(anchor))projectTitleTips.Add(tip);else DetachProjectTitleTip(tip);}}
+ void ProjectTitleTipClosed(object sender,RoutedEventArgs e){if(sender is ToolTip tip){projectTitleTips.Remove(tip);tip.PlacementTarget=null;}}
+ void CloseProjectTitleDetails(){var w=projectTitleDetails;projectTitleDetails=null;projectTitleDetailsAnchor=null;if(w!=null){w.Content=null;if(w.IsVisible)w.Close();}}
+ void CloseProjectTitleAnchor(FrameworkElement anchor){if(anchor.ToolTip is ToolTip tip)DetachProjectTitleTip(tip);if(ReferenceEquals(anchor,projectTitleDetailsAnchor))CloseProjectTitleDetails();}
+ void ProjectTitleAnchorUnloaded(object sender,RoutedEventArgs e){if(sender is FrameworkElement anchor)CloseProjectTitleAnchor(anchor);}
+ void ProjectTitleAnchorChanged(object sender,DependencyPropertyChangedEventArgs e){if(sender is FrameworkElement anchor&&(e.Property==FrameworkElement.DataContextProperty||!anchor.IsVisible))CloseProjectTitleAnchor(anchor);}
+ void CloseProjectTitleSurfaces(){foreach(var tip in projectTitleTips.ToArray())DetachProjectTitleTip(tip);CloseProjectTitleDetails();}
+ void ProjectFullTitleClick(object sender,RoutedEventArgs e){
+  e.Handled=true;
+  if(sender is not Button anchor||!anchor.IsEnabled||!CurrentProjectTitleAnchor(anchor)||offline||working||projectTitleDetails!=null||anchor.DataContext is not DeskProject target||target.Name==null)return;
+  var w=new Window{Owner=this,Title="BOMDesk \u00b7 "+UiText.Get("ProjectFullTitle"),Width=560,Height=420,MinWidth=430,MinHeight=260,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,FontFamily=new System.Windows.Media.FontFamily("Segoe UI, Malgun Gothic"),FontSize=13};
+  BomTheme.Surface(w);
+  var body=new DockPanel{Margin=new Thickness(14)};
+  var close=new Button{Content=UiText.Get("Close"),IsCancel=true,MinHeight=31,Padding=new Thickness(13,5,13,5),HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,8,0,0)};
+  DockPanel.SetDock(close,Dock.Bottom);body.Children.Add(close);
+  var full=new TextBlock{Text=target.Name,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(5)};
+  full.SetResourceReference(TextBlock.ForegroundProperty,"tone.Ink");System.Windows.Automation.AutomationProperties.SetName(full,target.Name);
+  var scroll=new ScrollViewer{Content=full,Focusable=true,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+  System.Windows.Automation.AutomationProperties.SetName(scroll,UiText.Get("ProjectFullTitle"));body.Children.Add(scroll);w.Content=body;
+  close.Click+=(_,_)=>w.Close();w.Loaded+=(_,_)=>scroll.Focus();
+  projectTitleDetails=w;projectTitleDetailsAnchor=anchor;
+  try{w.ShowDialog();}finally{if(ReferenceEquals(projectTitleDetails,w)){projectTitleDetails=null;projectTitleDetailsAnchor=null;w.Content=null;}}
+ }
  ProjectIdentityHints projectIdentity=ProjectIdentityHints.Empty;
- void SetProjectItems(DeskProject[] visible){list=visible;projectIdentity=ProjectIdentityHints.From(visible);Projects.Tag=projectIdentity;Projects.ItemsSource=list;}
+ void SetProjectItems(DeskProject[] visible){CloseProjectTitleSurfaces();list=visible;projectIdentity=ProjectIdentityHints.From(visible);Projects.Tag=projectIdentity;Projects.ItemsSource=list;}
  void ApplyProjectList(DeskProject[] visible,DeskProject? project){
   loading=true;try{SetProjectItems(visible);ProjectSearch.Text="";selected=project!=null&&CanHighlightCurrent(project)?project:null;Projects.SelectedItem=selected;}finally{loading=false;}
  }
@@ -229,7 +257,7 @@ public partial class BomDeskWindow:Window{
  async Task VerifyRemoteSessionOnly(){if(company==null)return;var x=await api.Session();if(x.Account!=company.Account)throw new DeskAccessException(401);company=x;offline=false;}
  async Task Open(string id){var snapshot=await ReadExactSnapshot(id);ShowSnapshot(id,snapshot);}
  void ShowSnapshot(string id,DeskSnapshot snapshot){RequireLocalPublication(id,snapshot);CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
- void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;var q=ProjectSearch.Text.Trim();loading=true;try{var exactId=q!=""&&list.Any(x=>x.Id==q);var filtered=list.Where(x=>q==""||x.Id==q||x.Name?.Contains(q,StringComparison.OrdinalIgnoreCase)==true).ToArray();Projects.Tag=projectIdentity with{ExactIdSearch=exactId};Projects.ItemsSource=filtered;Projects.SelectedItem=selected;}finally{loading=false;}}
+ void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;CloseProjectTitleSurfaces();var q=ProjectSearch.Text.Trim();loading=true;try{var exactId=q!=""&&list.Any(x=>x.Id==q);var filtered=list.Where(x=>q==""||x.Id==q||x.Name?.Contains(q,StringComparison.OrdinalIgnoreCase)==true).ToArray();Projects.Tag=projectIdentity with{ExactIdSearch=exactId};Projects.ItemsSource=filtered;Projects.SelectedItem=selected;}finally{loading=false;}}
  void ProjectChanged(object sender,SelectionChangedEventArgs e){
   if(loading||Projects.SelectedItem is not DeskProject target||target==selected)return;
   // Keep the last confirmed selection highlighted until the requested read succeeds.
@@ -366,6 +394,7 @@ public partial class BomDeskWindow:Window{
    bool show=project!=null&&hints!=null&&(hints.ExactIdSearch||hints.AmbiguousIds.Contains(project.Id));
    if(mode=="IdentityVisibility")return show?Visibility.Visible:Visibility.Collapsed;
    if(mode=="OriginalVisibility")return show?Visibility.Collapsed:Visibility.Visible;
+   if(mode=="FullTitleVisibility")return project?.Name is {} title&&(title.Length>40||CompactTextPreview.Fold(title)!=title)?Visibility.Visible:Visibility.Collapsed;
    if(project==null)return "";
    if(mode=="IdText")return UiText.Get("CollisionId")+": "+project.Id;
    if(mode=="PreviewText")return CompactTextPreview.Fold(project.Name);
