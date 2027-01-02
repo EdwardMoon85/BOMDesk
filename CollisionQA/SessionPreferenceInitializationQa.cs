@@ -302,4 +302,104 @@ internal static class SessionPreferenceInitializationQa
             !Directory.EnumerateFiles(child,"pre-embedded-migration-*.sqlite",SearchOption.AllDirectories).Any(),
             "preference notice hidden restores parent generated preferences/resources, dispatcher and own closed windows with no migration");
     }
+    // Separate hidden preference-only login surface. No Connect, address, key or certificate access.
+    internal static void RunCompanyLoginNoticeRecovery(string freshSettingsRoot,Action<bool,string> check){
+        const string variable="BOMDESK_REVIEW_SETTINGS";
+        string? parent=Environment.GetEnvironmentVariable(variable);
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||string.IsNullOrWhiteSpace(parent)||
+           !string.Equals(Path.GetFullPath(parent),Path.GetFullPath(freshSettingsRoot),StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Explicit generated login preference notice QA scope required.");
+        string child=Path.Combine(freshSettingsRoot,"company-login-preference-notice-hidden");
+        if(File.Exists(child)||Directory.Exists(child))throw new IOException("Login preference notice QA child must be fresh.");
+        var app=Application.Current??throw new InvalidOperationException("Expected one existing QA Application.");
+        string priorLang=Lang(),priorTheme=Theme(),priorCaption=Caption("RowNo"),priorBrush=Color(app.Resources["tone.Base"]);
+        byte[]? parentLang=Optional(L(freshSettingsRoot)),parentTheme=Optional(Th(freshSettingsRoot));
+        var context=SynchronizationContext.Current;
+        string prefs=Path.Combine(child,"prefs"),db=Path.Combine(child,"local-passive.sqlite");
+        Directory.CreateDirectory(child);
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        Window? a=null,login=null;bool allClosed=true;
+        bool NoConnect(Window w)=>!w.IsVisible&&P(w,"Connection")==null&&Equals(Field(w,"busy"),false)&&
+            P(w,"Last") is Task t&&t.IsCompletedSuccessfully;
+        bool CloseLogin(ref Window? w){
+            if(w==null)return true;
+            if(!NoConnect(w))throw new InvalidOperationException("Generated preference-only login was not settled.");
+            Window own=w;int count=0;own.Closed+=(_,_)=>count++;own.Close();w=null;
+            return count==1&&NoConnect(own);
+        }
+        try{
+            Prefs(prefs,"en","dark");Environment.SetEnvironmentVariable(variable,prefs);Init();
+            var initialL=File.ReadAllBytes(L(prefs));var initialT=File.ReadAllBytes(Th(prefs));
+            MakeFixture(db,"fictional-login-passive","Fictional login preference passive","PX-LOGIN-PREF","2");string hash=Sha(db);
+            a=Open(db,hash);Window wa=a;object? doc=Doc(wa);var rows=Rows(wa);
+            login=(Window)Activator.CreateInstance(T("CertDesk.Client.CompanyLoginWindow"))!;Window wl=login;
+            string Key()=>Field(wl,"noticeKey")?.ToString()??"";
+            bool NoticeIs(string key,bool bad)=>Key()==key&&Equals(Field(wl,"error"),bad)&&Notice(wl)==Caption(key)&&
+                Color(C<Border>(wl,"NoticePanel").Background)==Color(app.Resources[bad?"tone.DangerBg":"tone.Status"])&&
+                Color(C<TextBlock>(wl,"Notice").Foreground)==Color(app.Resources[bad?"tone.DangerInk":"tone.Muted"]);
+            bool Active(string button,bool yes)=>Color(C<Button>(wl,button).Background)==Color(app.Resources[yes?"tone.Accent":"tone.Header"]);
+            bool Passive()=>Field(wa,"notice")?.ToString()=="Available"&&Notice(wa)==string.Format(Caption("Available"),1)&&
+                ReferenceEquals(Doc(wa),doc)&&Rows(wa).Length==rows.Length&&Rows(wa).Zip(rows).All(p=>ReferenceEquals(p.First,p.Second))&&
+                IsDoc(wa,"fictional-login-passive","PX-LOGIN-PREF","2")&&Sha(db)==hash;
+            bool Live(string lang,string theme)=>LangIs(wa,lang)&&ThemeIs(wa,theme)&&Active("KoreanBtn",lang=="ko")&&
+                Active("EnglishBtn",lang=="en")&&Active("LightBtn",theme=="light")&&Active("DarkBtn",theme=="dark")&&NoConnect(wl);
+            void Pick(string button){var b=C<Button>(wl,button);if(!b.IsEnabled||!NoConnect(wl))throw new InvalidOperationException("Generated preference button unavailable.");
+                b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b));Settle(wl);Settle(wa);}
+            bool InitialPrefs()=>Exact(initialL,Optional(L(prefs)))&&Exact(initialT,Optional(Th(prefs)));
+            check(Live("en","dark")&&NoticeIs("LoginReady",false)&&Saved(prefs,"en","dark")&&InitialPrefs()&&Passive(),
+                "company preference notice hidden initial actual blank no-connect login and passive independent local document qualified");
+            Pick("LightBtn");Pick("DarkBtn");
+            check(Live("en","dark")&&NoticeIs("LoginReady",false)&&InitialPrefs()&&Saved(prefs,"en","dark")&&Passive(),
+                "company preference notice hidden ordinary successful preference actions preserve login ready and passive prior notice");
+            bool failedLang,unrelatedTheme;
+            using(var held=new FileStream(L(prefs),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                Pick("KoreanBtn");
+                failedLang=Live("ko","dark")&&NoticeIs("ErrLang",true)&&Exact(initialL,Optional(L(prefs)))&&Passive();
+                Pick("LightBtn");
+                unrelatedTheme=Live("ko","light")&&NoticeIs("ErrLang",true)&&Exact(initialL,Optional(L(prefs)))&&
+                    Preference(prefs,"theme-v1.json","theme")=="light"&&!Exact(initialT,Optional(Th(prefs)))&&Passive();
+            }
+            check(failedLang&&unrelatedTheme&&Preference(prefs,"language-v1.json","language")=="en"&&Passive(),
+                "company preference notice hidden actual held language failure and unrelated successful theme preserve localized danger notice and original language bytes");
+            // The actual selected login button is clickable again even when its preference is already active.
+            Pick("KoreanBtn");
+            var savedL=File.ReadAllBytes(L(prefs));var savedT=File.ReadAllBytes(Th(prefs));
+            const string savedLanguageKo="\ud45c\uc2dc \uc5b8\uc5b4 \uc124\uc815\uc744 \uc800\uc7a5\ud588\uc2b5\ub2c8\ub2e4.";
+            check(Live("ko","light")&&Saved(prefs,"ko","light")&&!Exact(savedL,initialL)&&NoticeIs("LanguagePreferenceSaved",false)&&
+                Notice(wl)==savedLanguageKo&&Passive(),
+                "company preference notice hidden unlocked same-active language retry persists changed bytes and exact localized neutral saved notice");
+            check(Passive()&&Live("ko","light")&&Exact(savedL,Optional(L(prefs)))&&Exact(savedT,Optional(Th(prefs))),
+                "company preference notice hidden passive local document and independent prior notice preserved after language retry");
+            bool failedTheme,unrelatedLang;
+            using(var held=new FileStream(Th(prefs),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                Pick("DarkBtn");
+                failedTheme=Live("ko","dark")&&NoticeIs("ErrTheme",true)&&Exact(savedT,Optional(Th(prefs)))&&Passive();
+                Pick("EnglishBtn");
+                unrelatedLang=Live("en","dark")&&NoticeIs("ErrTheme",true)&&Exact(savedT,Optional(Th(prefs)))&&
+                    Preference(prefs,"language-v1.json","language")=="en"&&!Exact(savedL,Optional(L(prefs)))&&Passive();
+            }
+            check(failedTheme&&unrelatedLang&&Preference(prefs,"theme-v1.json","theme")=="light"&&Passive(),
+                "company preference notice hidden actual held theme failure and unrelated successful language preserve localized danger notice and original theme bytes");
+            Pick("DarkBtn");
+            check(Live("en","dark")&&Saved(prefs,"en","dark")&&!Exact(savedT,Optional(Th(prefs)))&&
+                NoticeIs("ThemePreferenceSaved",false)&&Notice(wl)=="Theme preference saved."&&Passive(),
+                "company preference notice hidden unlocked same-active theme retry persists changed bytes and exact localized neutral saved notice");
+            allClosed &= CloseLogin(ref login);
+            check(allClosed&&Passive()&&InitialPrefs()&&Saved(prefs,"en","dark")&&LangIs(wa,"en")&&ThemeIs(wa,"dark"),
+                "company preference notice hidden actual normal no-connect login closes while passive local document and final preferences are preserved");
+        }finally{
+            try{allClosed &= CloseLogin(ref login);allClosed &= Close(ref a);}
+            finally{
+                Environment.SetEnvironmentVariable(variable,parent);
+                try{if(!Apply(priorLang,priorTheme))throw new InvalidOperationException("Parent in-memory preference restore failed.");}
+                finally{SynchronizationContext.SetSynchronizationContext(context);}
+            }
+        }
+        check(allClosed&&ReferenceEquals(SynchronizationContext.Current,context)&&Equals(Environment.GetEnvironmentVariable(variable),parent)&&
+            Lang()==priorLang&&Theme()==priorTheme&&Equals(app.Resources["ui.RowNo"],priorCaption)&&Color(app.Resources["tone.Base"])==priorBrush&&
+            Exact(parentLang,Optional(L(freshSettingsRoot)))&&Exact(parentTheme,Optional(Th(freshSettingsRoot)))&&
+            !Directory.EnumerateFiles(child,"pre-embedded-migration-*.sqlite",SearchOption.AllDirectories).Any(),
+            "company preference notice hidden restores parent generated preferences/resources, dispatcher and own closed windows with no migration");
+    }
+
 }
