@@ -216,4 +216,90 @@ internal static class SessionPreferenceInitializationQa
             !Directory.EnumerateFiles(child,"pre-embedded-migration-*.sqlite",SearchOption.AllDirectories).Any(),
             "session preference hidden restores parent generated preferences and resources, dispatcher and own closed windows with no migration");
     }
+    // Distinct matching-origin notice coverage; the prior initialization Run is unchanged.
+    internal static void RunNoticeRecovery(string freshSettingsRoot,Action<bool,string> check){
+        const string variable="BOMDESK_REVIEW_SETTINGS";
+        string? parent=Environment.GetEnvironmentVariable(variable);
+        if(!Path.IsPathFullyQualified(freshSettingsRoot)||string.IsNullOrWhiteSpace(parent)||
+           !string.Equals(Path.GetFullPath(parent),Path.GetFullPath(freshSettingsRoot),StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Explicit generated preference notice QA scope required.");
+        string child=Path.Combine(freshSettingsRoot,"session-preference-notice-hidden");
+        if(File.Exists(child)||Directory.Exists(child))throw new IOException("Preference notice QA child must be fresh.");
+        var app=Application.Current??throw new InvalidOperationException("Expected one existing QA Application.");
+        string priorLang=Lang(),priorTheme=Theme(),priorCaption=Caption("RowNo"),priorBrush=Color(app.Resources["tone.Base"]);
+        byte[]? parentLang=Optional(L(freshSettingsRoot)),parentTheme=Optional(Th(freshSettingsRoot));
+        var context=SynchronizationContext.Current;
+        string prefs=Path.Combine(child,"prefs"),da=Path.Combine(child,"local-a.sqlite"),db=Path.Combine(child,"local-b.sqlite");
+        Directory.CreateDirectory(child);
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        Window? a=null,b=null;bool allClosed=true;
+        try{
+            Prefs(prefs,"en","dark");Environment.SetEnvironmentVariable(variable,prefs);Init();
+            var initialL=File.ReadAllBytes(L(prefs));var initialT=File.ReadAllBytes(Th(prefs));
+            MakeFixture(da,"fixture-notice-a","Fictional notice A","PX-NOTICE-A","2");
+            MakeFixture(db,"fixture-notice-b","Fictional notice B","PX-NOTICE-B","3");
+            string ha=Sha(da),hb=Sha(db);
+            a=Open(da,ha);b=Open(db,hb);Window wa=a,wb=b;
+            object? docA=Doc(a),docB=Doc(b);
+            string Key(Window w)=>Field(w,"notice")?.ToString()??"";
+            string Available()=>string.Format(Caption("Available"),1);
+            bool Passive()=>Key(wb)=="Available"&&Notice(wb)==Available();
+            bool Same()=>Sha(da)==ha&&Sha(db)==hb&&ReferenceEquals(Doc(wa),docA)&&ReferenceEquals(Doc(wb),docB)&&
+                IsDoc(wa,"fixture-notice-a","PX-NOTICE-A","2")&&IsDoc(wb,"fixture-notice-b","PX-NOTICE-B","3");
+            bool Live(string language,string theme)=>LangIs(wa,language)&&LangIs(wb,language)&&ThemeIs(wa,theme)&&ThemeIs(wb,theme);
+            bool Error(string key)=>Key(wa)==key&&Notice(wa)==Caption(key);
+            bool InitialPrefs()=>Exact(initialL,Optional(L(prefs)))&&Exact(initialT,Optional(Th(prefs)));
+            check(Live("en","dark")&&Same()&&Saved(prefs,"en","dark")&&InitialPrefs()&&Key(a)=="Available"&&Notice(a)==Available()&&Passive(),
+                "preference notice hidden initial persisted preferences and two actual independent local documents qualified");
+            PickTheme(a,"light");Settle(b);PickTheme(a,"dark");Settle(b);
+            check(Live("en","dark")&&Saved(prefs,"en","dark")&&InitialPrefs()&&Key(a)=="Available"&&Notice(a)==Available()&&Passive()&&Same(),
+                "preference notice hidden ordinary successful changes without matching error preserve prior notices");
+            bool failedLang,unrelatedTheme;
+            using(var held=new FileStream(L(prefs),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                PickLang(a,"ko");Settle(b);
+                failedLang=Live("ko","dark")&&Error("ErrLang")&&Exact(initialL,Optional(L(prefs)))&&Passive();
+                PickTheme(a,"light");Settle(b);
+                unrelatedTheme=Live("ko","light")&&Error("ErrLang")&&Exact(initialL,Optional(L(prefs)))&&
+                    Preference(prefs,"theme-v1.json","theme")=="light"&&!Exact(initialT,Optional(Th(prefs)))&&Passive();
+            }
+            check(failedLang&&unrelatedTheme&&Preference(prefs,"language-v1.json","language")=="en"&&Same(),
+                "preference notice hidden actual held language failure and unrelated successful theme preserve outstanding error and source bytes");
+            PickLang(a,"en");Settle(b);PickLang(a,"ko");Settle(b);
+            var savedL=File.ReadAllBytes(L(prefs));var savedT=File.ReadAllBytes(Th(prefs));
+            const string languageSavedKo="\ud45c\uc2dc \uc5b8\uc5b4 \uc124\uc815\uc744 \uc800\uc7a5\ud588\uc2b5\ub2c8\ub2e4.";
+            check(Live("ko","light")&&Saved(prefs,"ko","light")&&!Exact(savedL,initialL)&&
+                Key(a)=="LanguagePreferenceSaved"&&Notice(a)==languageSavedKo&&Notice(a)==Caption("LanguagePreferenceSaved")&&Same(),
+                "preference notice hidden unlocked matching language retry persists changed bytes and exact localized saved notice");
+            check(Passive()&&Live("ko","light")&&Same()&&Exact(savedL,Optional(L(prefs)))&&Exact(savedT,Optional(Th(prefs))),
+                "preference notice hidden passive window keeps independent status, exact choices and local documents after language success");
+            bool failedTheme,unrelatedLang;
+            using(var held=new FileStream(Th(prefs),FileMode.Open,FileAccess.Read,FileShare.Read)){
+                PickTheme(a,"dark");Settle(b);
+                failedTheme=Live("ko","dark")&&Error("ErrTheme")&&Exact(savedT,Optional(Th(prefs)))&&Passive();
+                PickLang(a,"en");Settle(b);
+                unrelatedLang=Live("en","dark")&&Error("ErrTheme")&&Exact(savedT,Optional(Th(prefs)))&&
+                    Preference(prefs,"language-v1.json","language")=="en"&&!Exact(savedL,Optional(L(prefs)))&&Passive();
+            }
+            check(failedTheme&&unrelatedLang&&Preference(prefs,"theme-v1.json","theme")=="light"&&Same(),
+                "preference notice hidden actual held theme failure and unrelated successful language preserve localized outstanding error and source bytes");
+            PickTheme(a,"light");Settle(b);PickTheme(a,"dark");Settle(b);
+            check(Live("en","dark")&&Saved(prefs,"en","dark")&&!Exact(savedT,Optional(Th(prefs)))&&
+                Key(a)=="ThemePreferenceSaved"&&Notice(a)=="Theme preference saved."&&Notice(a)==Caption("ThemePreferenceSaved")&&Same(),
+                "preference notice hidden unlocked matching theme retry persists changed bytes and exact localized saved notice");
+            check(Passive()&&Live("en","dark")&&Same()&&InitialPrefs(),
+                "preference notice hidden passive independent status, exact final preferences and both local documents preserved");
+        }finally{
+            try{allClosed &= Close(ref b);allClosed &= Close(ref a);}
+            finally{
+                Environment.SetEnvironmentVariable(variable,parent);
+                try{if(!Apply(priorLang,priorTheme))throw new InvalidOperationException("Parent in-memory preference restore failed.");}
+                finally{SynchronizationContext.SetSynchronizationContext(context);}
+            }
+        }
+        check(allClosed&&ReferenceEquals(SynchronizationContext.Current,context)&&Equals(Environment.GetEnvironmentVariable(variable),parent)&&
+            Lang()==priorLang&&Theme()==priorTheme&&Equals(app.Resources["ui.RowNo"],priorCaption)&&Color(app.Resources["tone.Base"])==priorBrush&&
+            Exact(parentLang,Optional(L(freshSettingsRoot)))&&Exact(parentTheme,Optional(Th(freshSettingsRoot)))&&
+            !Directory.EnumerateFiles(child,"pre-embedded-migration-*.sqlite",SearchOption.AllDirectories).Any(),
+            "preference notice hidden restores parent generated preferences/resources, dispatcher and own closed windows with no migration");
+    }
 }
