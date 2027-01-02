@@ -40,7 +40,66 @@ internal static class XlsxBomTests
         Test("reject excessive XML nesting before constructing DOM",()=>{using var fixture=Sample();using var malformed=WithNoise(fixture,true);Reject("범위",()=>XlsxBom.Read(malformed));});
         Test("reject excessive XML nodes before constructing DOM",()=>{using var fixture=Sample();using var malformed=WithNoise(fixture,false);Reject("범위",()=>XlsxBom.Read(malformed));});
         Test("reject multiple-sheet BOM ambiguity", () => { using var f=Sample(secondSheet:true); Reject("여러 시트",()=>XlsxBom.Read(f)); });
+        Test("XLSX export restores literal escape-like BOM values in both languages", () => {
+            string[][] rows=[
+                ["P_x0041_","품명_x005F_x0042_","M_x00aF__x005f_","MOD_x0041_x0042_","구매품","R_X0041_","D_x123_","0","EA_x0041_"],
+                ["0007","표준 이름","M","M_x005f_","제작품","R","D_x0041_","1","EA"]
+            ];
+            string Expected(int columns)=>string.Join(",",BomDifference.Fields.Take(columns))+"\n"+
+                string.Concat(rows.Select(row=>string.Join(",",row.Take(columns).Select(v=>"\""+v.Replace("\"","\"\"")+"\""))+"\n"));
+            foreach(bool english in new[]{false,true}){
+                using var file=new MemoryStream();
+                DiffXlsx.WriteTable(file,english?BomExchange.EnglishHeaders():BomDifference.Fields,
+                    english?rows.Select(BomExchange.EnglishRow):rows,"BOM");
+                file.Position=0;
+                Need(XlsxBom.ReadForImport(file)==Expected(9),"exact nine-field literal exchange");
+                file.Position=0;
+                Need(XlsxBom.Read(file)==Expected(7),"exact seven-field comparison reader");
+            }
+        });
+        Test("XLSX literal escaping is single-pass per shared, inline and string text", () => {
+            using var source=Sample();
+            using var f=WithEscapedLiterals(source);
+            const string first="\"PN_x005F_x0042_\",\"이름_x00aF_\",\"예시전기\",\"MODEL_x00aF_-A\",\"구매품\",\"_x0041_\",\"DRAW_x005F_x0041_\"";
+            Need(XlsxBom.Read(f).Contains(first+"\n",StringComparison.Ordinal),"literal tokens, rich run boundary and plain token");
+            f.Position=0;
+            Need(XlsxBom.ReadForImport(f).Contains(first+",\"\"\n",StringComparison.Ordinal),"same literal values in extended import");
+        });
         return string.Join("\n",pass);
+    }
+
+    static MemoryStream WithEscapedLiterals(MemoryStream source){
+        source.Position=0;
+        var result=new MemoryStream();
+        using(var read=new ZipArchive(source,ZipArchiveMode.Read,true))
+        using(var write=new ZipArchive(result,ZipArchiveMode.Create,true)){
+            foreach(var entry in read.Entries){
+                using var dst=write.CreateEntry(entry.FullName).Open();
+                using var src=entry.Open();
+                if(entry.FullName=="xl/sharedStrings.xml"){
+                    var doc=XDocument.Load(src,LoadOptions.PreserveWhitespace);
+                    var item=doc.Root!.Elements(S+"si").ElementAt(1);
+                    item.ReplaceNodes(new XElement(S+"r",new XElement(S+"t","MODEL_x005F_x00aF_")),
+                        new XElement(S+"r",new XElement(S+"t","-A")));
+                    doc.Save(dst,SaveOptions.DisableFormatting);
+                }else if(entry.FullName=="xl/worksheets/sheet1.xml"){
+                    var doc=XDocument.Load(src,LoadOptions.PreserveWhitespace);
+                    XElement Cell(string address)=>doc.Descendants(S+"c").Single(c=>(string?)c.Attribute("r")==address);
+                    var part=Cell("B4");part.SetAttributeValue("t","inlineStr");
+                    part.ReplaceNodes(new XElement(S+"is",new XElement(S+"t","PN_x005F_x005F_x0042_")));
+                    var name=Cell("D4");name.SetAttributeValue("t","str");
+                    name.ReplaceNodes(new XElement(S+"v","이름_x005f_x00aF_"));
+                    var drawing=Cell("E4");drawing.SetAttributeValue("t","inlineStr");
+                    drawing.ReplaceNodes(new XElement(S+"is",
+                        new XElement(S+"r",new XElement(S+"t","DRAW_x005F_")),
+                        new XElement(S+"r",new XElement(S+"t","x0041_"))));
+                    Cell("G4").Element(S+"is")!.Element(S+"t")!.Value="_x0041_";
+                    doc.Save(dst,SaveOptions.DisableFormatting);
+                }else src.CopyTo(dst);
+            }
+        }
+        result.Position=0;
+        return result;
     }
 
     static MemoryStream WithNoise(MemoryStream source,bool deep){
