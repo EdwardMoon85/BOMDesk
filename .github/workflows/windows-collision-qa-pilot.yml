@@ -1,0 +1,137 @@
+name: BOMDesk Windows CI pilot
+
+"on":
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      reject_existing_path:
+        description: "Controlled negative pilot: pre-create only the generated QA directory (expected exit 2, intentionally red)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bomdesk-windows-pilot-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-pilot:
+    name: Hosted Windows / CollisionQA pilot
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      BOMDESK_CI_SDK: '10.0.405'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout reviewed event revision (read only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pin SDK for this disposable checkout only
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Expected hosted Windows x64 runner.' }
+          $head = & git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $head = ([string]$head).Trim()
+          if ($head -ne $env:GITHUB_SHA) {
+            throw 'Checkout does not match the GitHub event revision.'
+          }
+          Write-Host "Tested event commit: $head"
+          if (Test-Path -LiteralPath './global.json') {
+            throw 'Repository now supplies global.json; review the SDK pin instead of overwriting it.'
+          }
+          @{
+            sdk = @{
+              version = $env:BOMDESK_CI_SDK
+              rollForward = 'disable'
+              allowPrerelease = $false
+            }
+          } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath './global.json' -Encoding utf8NoBOM
+
+      - name: Install official .NET 10 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.405'
+          skip-lts-prepass: true
+          cache: false
+
+      - name: Verify SDK selection and build only (Debug, real client project reference)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $sdk = & dotnet --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (([string]$sdk).Trim() -ne $env:BOMDESK_CI_SDK) {
+            throw 'The requested exact SDK was not selected.'
+          }
+          & dotnet --info
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & dotnet build CollisionQA/CollisionQA.csproj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run checked-in hidden WPF and synthetic storage regression (pilot)
+        env:
+          BOMDESK_PILOT_REJECT_EXISTING: ${{ github.event_name == 'workflow_dispatch' && inputs.reject_existing_path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $runtimes = @(& dotnet --list-runtimes)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $runtimes | Write-Output
+          if (-not ($runtimes -match '^Microsoft\.WindowsDesktop\.App 10\.0\.')) {
+            throw 'Build-only evidence: .NET 10 Windows Desktop Runtime not available for actual QA.'
+          }
+
+          $settings = Join-Path ([IO.Path]::GetTempPath()) ("bomdesk-qa-" + [Guid]::NewGuid().ToString("N"))
+          if (-not [IO.Path]::IsPathFullyQualified($settings) -or (Test-Path -LiteralPath $settings)) {
+            throw 'A fresh absolute synthetic QA settings path is required.'
+          }
+          if ($env:BOMDESK_PILOT_REJECT_EXISTING -eq 'true') {
+            [IO.Directory]::CreateDirectory($settings) | Out-Null
+            Write-Host 'Controlled negative pilot: generated directory exists; the application should reject it with exit 2.'
+          }
+
+          # Same entry point and fresh-settings argument as CollisionQA/README.md.
+          $qaOutput = @()
+          & dotnet run --project CollisionQA/CollisionQA.csproj -- $settings 2>&1 | Tee-Object -Variable qaOutput
+          $qaExit = $LASTEXITCODE
+          Write-Host "CollisionQA exit code: $qaExit"
+          $lines = @($qaOutput | ForEach-Object { $_.ToString() })
+          $summary = @($lines | Where-Object { $_ -match '^Checks \d+, failed \d+$' })
+          $passes = @($lines | Where-Object { $_ -match '^PASS ' }).Count
+          $fails = @($lines | Where-Object { $_ -match '^FAIL ' }).Count
+
+          if ($env:BOMDESK_PILOT_REJECT_EXISTING -eq 'true') {
+            # Main rejects an existing generated path silently with exit 2 before WPF/storage.
+            # A different failure is not proof of the intended guard. Both outcomes stay red.
+            if ($qaExit -ne 2 -or $passes -ne 0 -or $fails -ne 0 -or $summary.Count -ne 0 -or
+                -not (Test-Path -LiteralPath $settings -PathType Container) -or
+                @(Get-ChildItem -LiteralPath $settings -Force).Count -ne 0) {
+              throw 'Controlled negative did not demonstrate the exact existing-path guard.'
+            }
+            Write-Host 'Controlled negative observed: exit 2, no QA labels/summary, generated folder stayed empty. Intentionally red.'
+            exit 2
+          }
+          if ($qaExit -ne 0) { exit $qaExit }
+
+          # Require the real QA summary, no FAIL labels, and at least the current durable 665.
+          # Additive future assertions are allowed; a partial/empty run is not a pass.
+          if ($summary.Count -ne 1) { throw 'Missing or ambiguous CollisionQA summary.' }
+          $counts = [regex]::Match([string]$summary[0], '^Checks (\d+), failed (\d+)$')
+          $total = [int]$counts.Groups[1].Value
+          $reportedFailures = [int]$counts.Groups[2].Value
+          if ($total -lt 665 -or $reportedFailures -ne 0 -or $fails -ne 0 -or $passes -ne $total) {
+            throw 'CollisionQA did not verify all expected actual checks.'
+          }
+          Write-Host "Hosted hidden QA passed $passes/$total; this is not native physical input or release certification."
