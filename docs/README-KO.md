@@ -2,17 +2,17 @@
 
 신규 설정은 영어와 어두운 테마가 기본입니다. 한국어/English 및 밝은/어두운 테마를 선택하면 다음 실행에도 정상 저장된 선택을 유지합니다. 하단에 by Edwardmoon85가 표시됩니다.
 
-## v0.1.12-preview 포터블 미리보기 실행하기
+## Windows x64 포터블 미리보기 실행하기
 
 v0.1.4에서 현재 개정의 품목 검색과 로컬 메모의 확인 필요 상태 저장을 개선하고, 개정·원본 도면 정보 테이블이 불완전하거나 형식이 맞지 않으면 백업 생성 또는 마이그레이션 전에 중단하도록 했습니다. v0.1.5는 기존 검사를 유지하면서 정상적인 대소문자 혼합 선택 테이블이 있는 DB를 반복해서 열 때 불필요한 마이그레이션 전 백업 생성을 방지합니다. 정상 구버전 DB의 필요한 마이그레이션은 계속 지원합니다. 호환 오류가 표시되면 원본 DB를 그대로 보존하세요. UTF-8이 아닌 CSV는 UTF-8로 저장해서 다시 가져오고, XLSX에서 감지된 BOM 머리글에 수식이 있으면 값으로 붙여넣은 뒤 다시 시도하세요. 현재 미리보기는 좁은 창에서도 상태와 백업 버튼이 보이도록 개선하고, 변경 없는 로컬 메모의 불필요한 저장을 막으며, 먼저 요청한 검색의 늦은 실패가 최신 결과의 안내를 뒤덮지 않도록 했습니다. 기존 개정의 원본 데이터를 정확히 확인한 뒤 새 개정을 저장하도록 보완했습니다. 원본 행이 정확히 검증되면 가져오기로 저장된 기존 줄바꿈 문자열은 다른 필드를 수정할 때 그대로 유지할 수 있습니다. 새로운 값이나 수정한 문자열에는 기존 검증 조건을 적용합니다. 원본을 확인할 수 없다는 저장 안내가 나오면 초안은 유지됩니다. 원본 DB를 보존하고 검증된 백업을 확인하세요. 원본을 덮어쓰거나 저장을 강제로 진행하지 마세요.
 
-1. [Windows x64 ZIP 다운로드](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.12-preview/BOMDesk-Windows-x64-FrameworkDependent-88312f4b-v0.1.12-preview.zip) 후 필요하면 [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)을 설치합니다. SDK가 아닌 **Run apps → .NET Desktop Runtime → Windows x64 installer**를 선택합니다.
+1. [릴리스 목록](https://github.com/EdwardMoon85/BOMDesk/releases)에서 원하는 공개 미리보기 버전을 선택합니다(특정 버전 태그를 보고 있다면 같은 버전 선택). **Assets(첨부 파일)**에서 `BOMDesk-Windows-x64-FrameworkDependent-…zip` 파일을 다운로드하세요. GitHub의 **Source code (zip)**와 **Source code (tar.gz)**는 소스 코드 압축 파일이며, 실행용 Windows 앱이 아닙니다. 필요하면 [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)을 설치합니다. SDK가 아닌 **Run apps → .NET Desktop Runtime → Windows x64 installer**를 선택합니다.
 2. 파일 탐색기에서 **모두 압축 풀기**로 로컬 폴더에 풀고 `CertDesk.Client.exe`를 실행합니다. BOMDesk의 호환 실행 파일 이름이며, 앱 파일은 한 폴더에 함께 둡니다.
 3. 로컬 DB가 비어 있음이 확인되면 화면 가운데 **예시 BOM 열기**가 표시됩니다. 왼쪽 도구 메뉴에서도 같은 기능을 사용할 수 있습니다. 처음에는 가상 부품 18개가 R1로 등록되고, 이미 현재 표시 언어의 예시가 있으면 기존 BOM을 엽니다. 저장 후 읽기 확인이 보류되면 **새로고침**을 눌러 정확한 저장 개정을 다시 불러오세요. 표시 언어를 바꾸면 별도의 예시가 만들어질 수 있습니다.
 4. **Edit BOM(BOM 편집)**에서 새 예시의 베이스 프레임(FR-1001) 수량을 1에서 2로 변경합니다. **Save revision(개정 저장)**을 누른 뒤 나타나는 **Change reason(변경 사유)** 창에 사유를 입력하고 **OK(확인)**을 누릅니다.
 5. **Review changes(개정 변경 검토)**에서 새 예시의 R1 → R2 변경 전후 값을 확인합니다. R1은 유지됩니다. 기존 예시라면 방금 저장한 개정과 그 이전 개정이 비교됩니다.
 
-일반 로컬 사용은 초기 설정 이후 계정·서버·인터넷이 필요 없습니다. 런타임이나 별도 공동 작업 서버는 ZIP에 포함되지 않습니다. 서명되지 않은 포터블 미리보기로, 별도 설치 프로그램이 아닙니다. Windows와 회사의 보안 정책을 따르고 경고나 보호 기능을 우회하지 마세요. [릴리스 안내](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.12-preview)에 게시된 ZIP의 SHA-256과 비교해 파일 무결성을 확인할 수 있습니다. 체크섬은 전자서명이나 게시자 신원 확인을 대신하지 않습니다. 개발자가 소스에서 빌드하려면 [BUILD.md](BUILD.md)를 참고하세요.
+일반 로컬 사용은 초기 설정 이후 계정·서버·인터넷이 필요 없습니다. 런타임이나 별도 공동 작업 서버는 ZIP에 포함되지 않습니다. 서명되지 않은 포터블 미리보기로, 별도 설치 프로그램이 아닙니다. Windows와 회사의 보안 정책을 따르고 경고나 보호 기능을 우회하지 마세요. 다운로드한 ZIP의 SHA-256을 선택한 [릴리스 안내](https://github.com/EdwardMoon85/BOMDesk/releases)에 게시된 해당 첨부 파일의 체크섬과 비교해 파일 무결성을 확인할 수 있습니다. 체크섬은 전자서명이나 게시자 신원 확인을 대신하지 않습니다. 개발자가 소스에서 빌드하려면 [BUILD.md](BUILD.md)를 참고하세요.
 
 ## 기존 버전에서 업데이트하기
 

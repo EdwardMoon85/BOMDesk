@@ -4,9 +4,9 @@
 
 BOMDesk is a desktop bill of materials (BOM) workspace for engineers and small manufacturing teams. Start with a local SQLite database, organize equipment and project BOMs, and keep a clear history of every saved revision.
 
-**[Download v0.1.12-preview (Windows x64 ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases/download/v0.1.12-preview/BOMDesk-Windows-x64-FrameworkDependent-88312f4b-v0.1.12-preview.zip)** · [Release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.12-preview)
+**[Download BOMDesk for Windows x64 (portable ZIP)](https://github.com/EdwardMoon85/BOMDesk/releases)**
 
-Published 2027-01-01 (UTC) · [Source commit `88312f4b`](https://github.com/EdwardMoon85/BOMDesk/commit/88312f4be570c0915da71a320cc83ee998710d68).
+Choose the published preview you want on the Releases page (if viewing a version tag, choose that same version). Open **Assets** and download the file named `BOMDesk-Windows-x64-FrameworkDependent-…zip`. GitHub’s **Source code (zip)** and **Source code (tar.gz)** are source archives, not the runnable Windows application. Use the selected release notes for its source commit and ZIP checksum.
 
 Windows x64 · .NET 10 Windows Desktop Runtime (x64) required · Unsigned portable preview · [Source-available / internal use](LICENSE).
 
@@ -38,7 +38,7 @@ Save a revision explicitly, then choose **Review changes** to compare it with th
 
 ## Try it in five steps
 
-1. Download the ZIP above. On Windows x64, install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed: choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or the plain .NET Runtime.
+1. Download the runnable Windows x64 ZIP from the selected release’s **Assets**, as described above. On Windows x64, install the [Microsoft .NET 10 Windows Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if needed: choose **Run apps → .NET Desktop Runtime → Windows x64 installer**, not the SDK or the plain .NET Runtime.
 2. In File Explorer, choose **Extract all** to a local folder and run `CertDesk.Client.exe` (BOMDesk's compatibility executable name). Keep the application files together rather than running inside the ZIP.
 3. In a confirmed empty local workspace, choose **Open sample BOM** in the center; the same action remains in **Tools** on the left. A fresh copy contains 18 fictional parts in R1. If the current-language sample exists, it opens without resetting it. If readback is pending after creation, choose **Refresh**. Switching the interface language may create a separate sample.
 4. Choose **Edit BOM**, change the **Base frame** (FR-1001) quantity from 1 to 2 in the fresh sample, choose **Save revision**, enter a **Change reason** in the prompt, and choose **OK**. This creates R2 without changing R1.
@@ -48,13 +48,13 @@ After setup, ordinary local use needs no account, no server and no Internet conn
 
 **Upgrading from an earlier preview?** The new executable uses the existing per-user local database. Make a verified database backup before upgrading and preserve original drawing files separately. Switching back to an older executable does not restore database contents. If compatibility is reported, preserve the original database. v0.1.5 avoids redundant migration backups on repeated opens of valid mixed-case optional tables; genuine older missing-table migration and incompatible-schema checks are retained. See [release verification](docs/VERIFICATION.md).
 
-**Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, run this optional PowerShell command in the folder containing the ZIP:
+**Preview and security:** this is an unsigned portable application, not a signed installer. Follow Windows and your organization's security policies; do not bypass warnings or protections. To check download integrity, open PowerShell in the folder containing the downloaded ZIP. Run this command and enter that exact filename when prompted:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 ".\BOMDesk-Windows-x64-FrameworkDependent-88312f4b-v0.1.12-preview.zip"
+Get-FileHash -Algorithm SHA256 -LiteralPath (Read-Host "Downloaded BOMDesk ZIP filename")
 ```
 
-For v0.1.12-preview, the expected SHA-256 is `4de9208373187013cdf47684a87b88b3a6b512e7fb7e47d25182d7cef4501a6b`, also published in the [release notes](https://github.com/EdwardMoon85/BOMDesk/releases/tag/v0.1.12-preview). A matching checksum verifies file integrity, not a digital signature or publisher identity.
+Compare the result with the SHA-256 published for that exact asset in the selected [release notes](https://github.com/EdwardMoon85/BOMDesk/releases). A matching checksum verifies file integrity, not a digital signature or publisher identity.
 
 ## What you can do
 
