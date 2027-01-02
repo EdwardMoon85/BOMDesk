@@ -206,6 +206,8 @@ class Program
         MayWriteCloseQa.Run(args[0],Check);
         SampleRawNameIdentityQa.Run(args[0],Check);
         CentralTitleProjectionQa.Run(args[0],Check);
+        OrdinaryNavigationIdentityQa.Run(args[0],Check);
+        OrdinaryNavigationUiQa.Run(args[0],Check);
         Console.WriteLine($"Checks {checks}, failed {failed}");return failed==0?0:1;
     }
 }
