@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -21,6 +22,7 @@ internal static class XlsxBom
     const string BookType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
     static readonly string[] Headers=["부품번호","품명","제조사","모델명","구분","리비전","도면"];
     static readonly string[] QuantityHeaders=["수량","단위"];
+    static readonly Regex EscapedLiteral=new("_x005[Ff]_x[0-9A-Fa-f]{4}_",RegexOptions.CultureInvariant);
 
     internal static string Read(Stream input) => Read(input, includeQuantity: false);
     internal static string ReadForImport(Stream input) => Read(input, includeQuantity: true);
@@ -211,7 +213,7 @@ internal static class XlsxBom
                 if(int.TryParse(v,NumberStyles.None,CultureInfo.InvariantCulture,out var id)&&(uint)id<(uint)shared.Length)return shared[id];
                 throw Bad("XLSX 공유 문자열을 찾을 수 없습니다.");
             case "inlineStr":return Rich(cell.Element(ns+"is"),ns);
-            case "str":return v;
+            case "str":return DecodeEscapedLiteral(v);
             case "n":
                 if(!header&&identifier&&v.Length>0&&
                     ((string?)cell.Attribute("s") is not (null or "0")||v.Length>15||!v.All(char.IsAsciiDigit)))
@@ -223,9 +225,13 @@ internal static class XlsxBom
         }
     }
 
+    // Reverse only the escaped lead underscore used for literal _xHHHH_ text.
+    // Do this once per text value; do not interpret unrelated escape codes or join rich runs first.
+    static string DecodeEscapedLiteral(string value)=>EscapedLiteral.Replace(value,m=>"_"+m.Value[7..]);
+
     static string Rich(XElement? text,XNamespace ns)=>text==null?"":string.Concat(text.Elements()
         .SelectMany(e=>e.Name==ns+"t"?new[]{e}:e.Name==ns+"r"?e.Elements(ns+"t"):Enumerable.Empty<XElement>())
-        .Select(e=>e.Value));
+        .Select(e=>DecodeEscapedLiteral(e.Value)));
 
     static XNamespace SpreadsheetNamespace(XElement root,string name)
     {
