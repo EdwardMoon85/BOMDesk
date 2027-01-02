@@ -55,7 +55,7 @@ internal static class DeskDialogs{
    string raw=value?.ToString()??"";
    string shown=key=="Kind"?raw switch{"구매품"=>UiText.Get("Bought"),"제작품"=>UiText.Get("Made"),_=>raw}:raw;
    // Only the compact visual preview folds hard line breaks. Accessibility and full tooltip retain original text.
-   if(singleLine)shown=shown.Replace("\r\n"," ↵ ").Replace("\r"," ↵ ").Replace("\n"," ↵ ").Replace("\u0085"," ↵ ").Replace("\u2028"," ↵ ").Replace("\u2029"," ↵ ").Replace("\v"," ↵ ").Replace("\f"," ↵ ");
+   if(singleLine)shown=CompactTextPreview.Fold(shown);
    string text=UiText.Get(key)+": "+shown;
    if(!tooltip)return text;
    var detail=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap};
