@@ -166,7 +166,7 @@ public partial class BomDeskWindow:Window{
  async Task VerifyRemoteSessionOnly(){if(company==null)return;var x=await api.Session();if(x.Account!=company.Account)throw new DeskAccessException(401);company=x;offline=false;}
  async Task Open(string id){var snapshot=await ReadExactSnapshot(id);ShowSnapshot(id,snapshot);}
  void ShowSnapshot(string id,DeskSnapshot snapshot){CloseReview();doc=snapshot;isNew=false;loading=true;try{editing=false;changed=false;History.ItemsSource=doc.History;History.SelectedItem=doc.History.Single(x=>x.Id==id);Find.Text="";KindFilter.SelectedIndex=0;ReplaceRows(doc.Rows);}finally{loading=false;}savedReceipt=displayedReceipt=null;Msg("Available",list.Length);Update();}
- void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;var q=ProjectSearch.Text.Trim();loading=true;try{Projects.Tag=projectIdentity with{ExactIdSearch=q!=""&&list.Any(x=>x.Id==q)};Projects.ItemsSource=list.Where(x=>q==""||x.Id==q||x.Name.Contains(q,StringComparison.OrdinalIgnoreCase)).ToArray();Projects.SelectedItem=selected;}finally{loading=false;}}
+ void ProjectFilter(object sender,TextChangedEventArgs e){if(loading||blocked)return;var q=ProjectSearch.Text.Trim();loading=true;try{var exactId=q!=""&&list.Any(x=>x.Id==q);var filtered=list.Where(x=>q==""||x.Id==q||x.Name?.Contains(q,StringComparison.OrdinalIgnoreCase)==true).ToArray();Projects.Tag=projectIdentity with{ExactIdSearch=exactId};Projects.ItemsSource=filtered;Projects.SelectedItem=selected;}finally{loading=false;}}
  void ProjectChanged(object sender,SelectionChangedEventArgs e){
   if(loading||Projects.SelectedItem is not DeskProject target||target==selected)return;
   // Keep the last confirmed selection highlighted until the requested read succeeds.
