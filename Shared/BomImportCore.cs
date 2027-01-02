@@ -26,7 +26,7 @@ internal static class BomImportCore{
  }
  static StoreResult<ImportResult> ImportTryCore(string file,Func<Db,StorageActor?> resolve,Import input,bool requireNewName,Action<NavigationExisting[]>? proof){
     var name=(input.Name??"").Trim();
-    if(name.Length is <1 or >BomImportLimits.MaxProjectNameChars || string.IsNullOrEmpty(input.Bom) || input.Bom.Contains('\0'))
+    if(name.Length is <1 or >BomImportLimits.MaxProjectNameChars || name.Contains('\0') || string.IsNullOrEmpty(input.Bom) || input.Bom.Contains('\0'))
         return new(400,null,"장비 이름과 BOM을 확인하세요.");
     if(input.Bom.Length > BomImportLimits.MaxTextChars)
         return new(400,null,$"BOM 텍스트는 최대 {BomImportLimits.Format(BomImportLimits.MaxTextChars)}자입니다.");
