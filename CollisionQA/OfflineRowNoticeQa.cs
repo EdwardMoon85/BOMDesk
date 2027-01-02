@@ -48,8 +48,10 @@ internal static class OfflineRowNoticeQa
     static string Caption(string k)=>(string)Call(T("UiText"),null,"Get",k)!;
     static string Expected(string k,string lang)=>(k,lang) switch
     {
-        ("CompanyOffline","en")=>"Server unreachable. Draft retained in memory. Refresh to verify the same server.",
-        ("CompanyOffline","ko")=>"\uC11C\uBC84 \uC5F0\uACB0 \uB04A\uAE40. \uCD08\uC548\uC740 \uBA54\uBAA8\uB9AC\uC5D0 \uBCF4\uC874\uB429\uB2C8\uB2E4. \uC0C8\uB85C\uACE0\uCE68\uD558\uC5EC \uAC19\uC740 \uC11C\uBC84 \uAD8C\uD55C\uC744 \uD655\uC778\uD558\uC138\uC694.",
+        ("CompanyOffline","en")=>"Server unreachable. Refresh to verify the same server before continuing.",
+        ("CompanyOffline","ko")=>"\uC11C\uBC84 \uC5F0\uACB0\uC774 \uB04A\uACBC\uC2B5\uB2C8\uB2E4. \uC0C8\uB85C\uACE0\uCE68\uD558\uC5EC \uAC19\uC740 \uC11C\uBC84 \uAD8C\uD55C\uC744 \uD655\uC778\uD55C \uB4A4 \uACC4\uC18D\uD558\uC138\uC694.",
+        ("CompanyOfflineDraft","en")=>"Server unreachable. Draft retained in memory. Refresh to verify the same server.",
+        ("CompanyOfflineDraft","ko")=>"\uC11C\uBC84 \uC5F0\uACB0 \uB04A\uAE40. \uCD08\uC548\uC740 \uBA54\uBAA8\uB9AC\uC5D0 \uBCF4\uC874\uB429\uB2C8\uB2E4. \uC0C8\uB85C\uACE0\uCE68\uD558\uC5EC \uAC19\uC740 \uC11C\uBC84 \uAD8C\uD55C\uC744 \uD655\uC778\uD558\uC138\uC694.",
         ("CompanyRevoked","en")=>"Access rights changed. No changes were saved. Workspace is locked; sign in again.",
         ("CompanyRevoked","ko")=>"\uC811\uADFC\uAD8C\uD55C\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uD654\uBA74\uC774 \uC7A0\uACBC\uC73C\uBA70 \uB2E4\uC2DC \uB85C\uADF8\uC778\uD574\uC57C \uD569\uB2C8\uB2E4.",
         ("Filtered","en")=>"A filter is active. Saving and exporting apply to the complete BOM.",
@@ -119,7 +121,7 @@ internal static class OfflineRowNoticeQa
         void Step(int count,string logical,string ordinary)
         {
             good &= Same(w,a)&&Shown(w,a,count)&&ExactCalls(fake,expectedCalls)&&Equals(Field(w,"notice"),logical)&&
-                Status(w,priority??ordinary,lang)&&!w.IsVisible&&Grid(w).IsReadOnly&&Flag(w,"offline")== (priority=="CompanyOffline")&&!Flag(w,"blocked")&&Flag(w,"editing")==draft&&Equals(P(w,"HasChanges"),draft);
+                Status(w,priority??ordinary,lang)&&!w.IsVisible&&Grid(w).IsReadOnly&&Flag(w,"offline")== (priority is "CompanyOffline" or "CompanyOfflineDraft")&&!Flag(w,"blocked")&&Flag(w,"editing")==draft&&Equals(P(w,"HasChanges"),draft);
         }
         find.Text="P-OTHER";Step(1,"Filtered","Filtered");find.Text="";Step(1,draft?"EditHint":"Ready","Ready");
         if(!draft){kind.SelectedIndex=other;Step(0,"Filtered","Filtered");kind.SelectedIndex=0;Step(1,"Ready","Ready");}
@@ -157,8 +159,8 @@ internal static class OfflineRowNoticeQa
             edited.GetType().GetProperty("Name",F)!.SetValue(edited,"Fictional unsaved edit");var draft=Current(w);
             bool began=Flag(w,"editing")&&Equals(P(w,"HasChanges"),true)&&!Grid(w).IsReadOnly&&ReferenceEquals(original.Doc,draft.Doc)&&!original.Values.SequenceEqual(draft.Values,StringComparer.Ordinal);
             f.Calls.Clear();f.OfflineNextSession=true;Click(w,"RefreshBtn");
-            bool offline=began&&Flag(w,"offline")&&!Flag(w,"blocked")&&Flag(w,"editing")&&Equals(P(w,"HasChanges"),true)&&Grid(w).IsReadOnly&&Same(w,draft)&&Status(w,"CompanyOffline",lang)&&ExactCalls(f,"Session");
-            check(Filter(w,lang,draft,f,["Session"],"CompanyOffline",true)&&offline,label+" actual offline draft text filter preserves localized warning and exact unsaved values without requests");
+            bool offline=began&&Flag(w,"offline")&&!Flag(w,"blocked")&&Flag(w,"editing")&&Equals(P(w,"HasChanges"),true)&&Grid(w).IsReadOnly&&Same(w,draft)&&Status(w,"CompanyOfflineDraft",lang)&&ExactCalls(f,"Session");
+            check(Filter(w,lang,draft,f,["Session"],"CompanyOfflineDraft",true)&&offline,label+" actual offline draft text filter preserves localized warning and exact unsaved values without requests");
             Click(w,"CancelBtn");
             bool cancel=Flag(w,"offline")&&!Flag(w,"blocked")&&!Flag(w,"editing")&&Equals(P(w,"HasChanges"),false)&&Grid(w).IsReadOnly&&ReferenceEquals(original.Doc,Doc(w))&&
                 Rows(w).Length==1&&Values(Rows(w).Single()).SequenceEqual(original.Values,StringComparer.Ordinal)&&Grid(w).Items.Count==1&&ReferenceEquals(Grid(w).Items[0],Rows(w).Single())&&Equals(Field(w,"notice"),"Discarded")&&ExactCalls(f,"Session");
